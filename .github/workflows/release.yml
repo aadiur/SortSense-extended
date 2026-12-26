@@ -1,10 +1,12 @@
 name: Release Downloads
 
 # Pushing a tag such as v1.1.0 builds SortSense-Setup.exe and SortSense.deb and attaches them to
-# a DRAFT release: test the files, then publish it. "Run workflow" only builds them.
+# a DRAFT release: test the files, then publish it. "Run workflow" and pushes to the branch below
+# only build them: they are under "Artifacts" on the page of the run.
 on:
   push:
     tags: ["v*"]
+    branches: [offline-core-engine]
   workflow_dispatch:
 
 permissions:
@@ -26,9 +28,14 @@ jobs:
         shell: pwsh
         run: |
           $env:SORTSENSE_SMOKE_REPORT = "$PWD\smoke.txt"
+          $env:SORTSENSE_SMOKE_PICTURE = "$PWD\window.png"
           $app = Start-Process dist\SortSense\SortSense.exe -ArgumentList '--smoke-test' -PassThru
           if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'The app did not finish' }
-          if ($app.ExitCode -ne 0) { Get-Content smoke.txt -ErrorAction SilentlyContinue; throw "The app failed with exit code $($app.ExitCode)" }
+          if ($app.ExitCode -ne 0) {
+            Get-Content smoke.txt -ErrorAction SilentlyContinue
+            Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='.NET Runtime'} -MaxEvents 1 -ErrorAction SilentlyContinue | Format-List Message
+            throw "The app failed with exit code $($app.ExitCode)"
+          }
       - name: Build the installer
         shell: pwsh
         run: |
@@ -37,6 +44,18 @@ jobs:
           $version = python -c "import app; print(app.__version__)"
           & build\Tools.InnoSetup.6.7.3\tools\ISCC.exe "/DMyAppVersion=$version" installer\sortsense.iss
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+      - name: Install it and test the installed app
+        shell: pwsh
+        run: |
+          Start-Process dist\SortSense-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\SortSense\SortSense.exe" -ArgumentList '--smoke-test' -PassThru
+          if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'The installed app did not finish' }
+          if ($app.ExitCode -ne 0) { throw "The installed app failed with exit code $($app.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-picture
+          path: window.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -81,6 +100,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: files
+          pattern: "{windows,linux}"
           merge-multiple: true
       - name: Create the draft release
         env:

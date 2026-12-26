@@ -243,6 +243,23 @@ class TestRuleOrder:
 
 
 class TestWindow:
+    @pytest.mark.parametrize("system, kind", [("win32", ".ico"), ("linux", ".png")])
+    def test_the_icon_is_one_the_system_accepts(self, monkeypatch, system, kind):
+        from types import SimpleNamespace
+        started = {}
+
+        class Event:
+            def __iadd__(self, handler):
+                return self
+
+        window = SimpleNamespace(events=SimpleNamespace(minimized=Event(), restored=Event(), maximized=Event()))
+        fake = SimpleNamespace(create_window=lambda *a, **k: window, start=lambda *a, **k: started.update(k))
+        monkeypatch.setitem(__import__("sys").modules, "webview", fake)
+        monkeypatch.setattr(desktop, "_prepare_web_view", lambda: "none")
+        monkeypatch.setattr(desktop.sys, "platform", system)
+        desktop.open_window(SimpleNamespace(url="http://127.0.0.1", app=SimpleNamespace(state=SimpleNamespace())))
+        assert started["icon"].endswith(kind) and Path(started["icon"]).is_file()
+
     def test_run_starts_and_stops_cleanly(self, world, monkeypatch):
         """The whole launch, with a stand-in for the window itself."""
         import urllib.request

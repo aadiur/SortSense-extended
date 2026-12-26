@@ -87,6 +87,13 @@ def run_smoke_test(window: bool = True) -> int:
             def close_when_drawn(win) -> None:
                 drawn.append(server.ready.wait(60))
                 time.sleep(1)
+                if picture := saved_env.get("SORTSENSE_SMOKE_PICTURE"):
+                    from PIL import ImageGrab
+                    time.sleep(7)  # let the opening animation finish
+                    try:
+                        ImageGrab.grab().save(picture)
+                    except Exception as exc:
+                        print(f"No picture: {exc}", file=sys.stderr)
                 win.destroy()
 
             open_window(server, close_when_drawn)

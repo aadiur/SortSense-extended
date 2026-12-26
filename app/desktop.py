@@ -212,7 +212,8 @@ def open_window(server: Server, on_start: Callable[[Any], None] | None = None) -
     window.events.minimized += lambda: setattr(app.state, "minimized", True)
     for shown in (window.events.restored, window.events.maximized):
         shown += lambda: setattr(app.state, "minimized", False)
-    webview.start(on_start, (window,) if on_start else None, gui=gui, icon=str(get_resource_path("assets/icon.png")))
+    icon = "assets/icon.ico" if sys.platform == "win32" else "assets/icon.png"  # Windows refuses anything else
+    webview.start(on_start, (window,) if on_start else None, gui=gui, icon=str(get_resource_path(icon)))
 
 
 def _tell(message: str) -> None:
