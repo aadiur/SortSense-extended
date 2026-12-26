@@ -103,8 +103,8 @@ if sys.platform == 'linux':
     # The C++ library of an older Ubuntu breaks the graphics driver of a newer one, so the system's own is used
     a.binaries = [f for f in a.binaries if not re.match(r'(libstdc\+\+|libgcc_s)\.so', f[0])]
 a.datas = [f for f in a.datas if not UNUSED_QT.match(f[0].replace('\\', '/'))]
-# A look that is still being tried out on localhost
-a.datas = [f for f in a.datas if not f[0].replace('\\', '/').startswith('app/web/next/')]
+# Looks that are still being tried out on localhost
+a.datas = [f for f in a.datas if not f[0].replace('\\', '/').startswith(('app/web/next/', 'app/web/mix/'))]
 
 pyz = PYZ(
     a.pure,
