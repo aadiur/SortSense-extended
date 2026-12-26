@@ -43,7 +43,12 @@ jobs:
     steps:
       - shell: pwsh
         run: |
-          $tags = gh api "repos/$env:GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft|not) | .tag_name'
+          $tags = @(gh api "repos/$env:GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft|not) | .tag_name')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list the releases' }
+          if ($tags.Count -lt 2) {
+            "::notice::Skipped: updating from one published release to the next needs two, and there is $($tags.Count)"
+            exit 0
+          }
           $latest, $before = $tags[0].TrimStart('v'), $tags[1]
           "From $before to $latest"
           gh release download $before -R $env:GITHUB_REPOSITORY -p SortSense-Setup.exe

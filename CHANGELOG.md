@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3
+- `SortSense.exe` and the installer show their name and version under Properties, and the installer links to this project.
+- A privacy page (`PRIVACY.md`) says what the app connects to and is installed with it.
+
 ## 1.2.2
 - Files of every kind are sorted. Photos, videos, music, archives, installers and code go to a folder for their kind and keep their name. An installer that was just downloaded stays until the next start, so it can still be opened.
 - Many more documents are recognized: IDs, visas, loan and investment papers, quotations, scans and test reports, timetables, lab records, invitations, manuals, tickets, recipes and more. Everything else goes by its vocabulary, so readable files no longer wait in Review.
