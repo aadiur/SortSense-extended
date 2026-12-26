@@ -262,5 +262,6 @@ class OperationRecord(BaseModel):
     rule_id: str | None = None
     rule_name: str | None = None
     mode: str = "hybrid"
+    confidence: float | None = None  # how sure the analysis was; None for older records
     can_undo: bool = True
     error_message: str | None = None
