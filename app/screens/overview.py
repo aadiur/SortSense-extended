@@ -130,8 +130,8 @@ class OverviewScreen:
             entries.append(FileEntry(f"r{r.operation_id}", "organized" if r.status == "success" else "undone",
                                      Path(r.original_path).name, destination.name, destination.parent,
                                      local_time(r.timestamp), r.confidence))
-        oldest = datetime.fromtimestamp(0).astimezone()
-        entries.sort(key=lambda e: e.when or oldest, reverse=True)
+        # Without a readable date last. Not with a made-up early date: Windows cannot convert those.
+        entries.sort(key=lambda e: e.when.timestamp() if e.when else 0, reverse=True)
         return entries
 
     def _refresh_overview(self, to_top: bool = False):

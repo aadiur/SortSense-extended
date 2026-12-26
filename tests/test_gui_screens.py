@@ -176,6 +176,32 @@ def test_overview_counts_and_lists_real_files(app):
     assert "scan.txt" in texts(app._waiting.table)
 
 
+def test_overview_opens_where_early_dates_cannot_be_converted(app, monkeypatch):
+    """Windows raises OSError for local dates around 1970."""
+    class WindowsDatetime(datetime):
+        @classmethod
+        def fromtimestamp(cls, stamp, tz=None):
+            if stamp < 86400:
+                raise OSError(22, "Invalid argument")
+            return super().fromtimestamp(stamp, tz)
+
+        def astimezone(self, tz=None):
+            if self.year <= 1970:
+                raise OSError(22, "Invalid argument")
+            return super().astimezone(tz)
+
+    for module in ("app.gui", "app.screens.overview", "app.screens.common"):
+        monkeypatch.setattr(f"{module}.datetime", WindowsDatetime)
+    dated = moved(app)
+    undated = moved(app, "DOC-2.pdf", "Old.pdf").model_copy(update={"timestamp": "1969-05-01T00:00:00+00:00"})
+    monkeypatch.setattr(app.history_manager, "get_history", lambda: [undated, dated])
+    for show in SCREENS.values():
+        getattr(app, show)()
+        app.update()
+    app.show_overview()
+    assert [r.cells[0].text for r in app._files.table.rows] == ["Bill.pdf", "Old.pdf"]
+
+
 def test_selecting_a_file_shows_its_details(app):
     record = moved(app)
     p = waiting(app)

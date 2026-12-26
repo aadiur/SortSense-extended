@@ -49,7 +49,7 @@ def local_time(timestamp: str) -> datetime | None:
     """History is stored in UTC; people read local time."""
     try:
         return datetime.fromisoformat(timestamp).astimezone()
-    except ValueError:
+    except (ValueError, OSError, OverflowError):  # Windows refuses dates before 1970
         return None
 
 
