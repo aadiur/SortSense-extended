@@ -29,6 +29,7 @@ from app.intent.models import AcademicYearConfig, OrganizationRule
 from app.intent.planner import OrganizationPlanner
 from app.intent.rule_manager import RuleManager
 from app.intent.rule_matcher import RuleMatcher
+from app.courses import INSTALLER_EXTS, OTHER_EXTS
 from app.pipeline import IMAGE_EXTS, SUPPORTED_EXTS, process_file
 from app.proposals import APPROVED, FAILED, PENDING, Proposal, ProposalManager, RuleOutcome
 from app.storage import read_json_object, write_json
@@ -109,6 +110,7 @@ class SortSenseEngine:
         self._state_lock = threading.Lock()
         self._restored: dict[Path, tuple[int, int]] = {}  # files put back by undo -> (size, mtime)
         self._looked_at: dict[Path, tuple[int, int]] = {}  # files handled since launch -> (size, mtime)
+        self._fresh_installers: set[Path] = set()  # programs that arrived just now
 
     # -- lifecycle -------------------------------------------------------------
     @property
@@ -172,7 +174,7 @@ class SortSenseEngine:
             with self._lock:
                 # Anything still queued counts as not seen yet, in case we never get to it
                 seen_until = min([time.time(), *self._queued_at.values()])
-                waiting += [str(p) for p in self._active]
+                waiting += [str(p) for p in (*self._active, *self._fresh_installers)]
             try:
                 write_json(self._state_file, {"seen_until": seen_until, "waiting": list(dict.fromkeys(waiting))})
             except OSError as exc:
@@ -208,6 +210,9 @@ class SortSenseEngine:
     # -- processing --------------------------------------------------------------
     def _handle_event(self, event: "FileEvent") -> None:
         self._notify(self.on_event, event)
+        if event.path.suffix.lower() in INSTALLER_EXTS:
+            with self._lock:
+                self._fresh_installers.add(event.path)
         self.submit(event.path)
 
     def submit(self, path: str | Path) -> None:
@@ -232,7 +237,7 @@ class SortSenseEngine:
                 logger.exception("Processing failed for %s", path)
                 self._notify(self.on_skipped, path, f"unexpected error: {exc}")
             with self._lock:
-                if (version := _version(path)) and not stopping.is_set():
+                if (version := _version(path)) and not stopping.is_set() and path not in self._fresh_installers:
                     self._looked_at[path] = version
                 again = self._active.get(path, False)
                 if stopping.is_set():
@@ -260,6 +265,11 @@ class SortSenseEngine:
             return None
         if self._was_restored(path):
             self._notify(self.on_skipped, path, "left alone because you undid its move")
+            return None
+        with self._lock:
+            fresh = path in self._fresh_installers
+        if fresh and proposal.rule is None:  # about to be opened: it is filed at the next start, or on request
+            self._notify(self.on_skipped, path, "a program that was just downloaded stays until later")
             return None
         self.proposals.add(proposal)
         if self.auto_organize and not proposal.needs_review and proposal.destination_dir is not None:
@@ -373,6 +383,8 @@ class SortSenseEngine:
         """Queue supported files already sitting in the watched folders. Returns how many."""
         if self._stopping.is_set():  # asked for while watching is paused
             self._stopping = threading.Event()
+        with self._lock:
+            self._fresh_installers.clear()
         files = self.untouched_files() if only_untouched else self._existing_files()
         for path in files:
             self.submit(path)
@@ -387,7 +399,7 @@ class SortSenseEngine:
                 entries = sorted(directory.iterdir())
             except OSError:
                 continue
-            found += [p for p in entries if p.suffix.lower() in SUPPORTED_EXTS | IMAGE_EXTS
+            found += [p for p in entries if p.suffix.lower() in SUPPORTED_EXTS | IMAGE_EXTS | OTHER_EXTS
                       and not p.name.startswith((".", "~$")) and str(p) not in undone and p.is_file()]
         return found
 

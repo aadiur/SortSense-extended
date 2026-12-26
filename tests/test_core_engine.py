@@ -44,7 +44,7 @@ AGREEMENT = ("Rental Agreement\nThis agreement is made on 5 January 2026 between
              "The parties hereby agree to the lease.\n")
 DBMS_ASSIGNMENT = ("DBMS Lab Assignment 2\nSubmitted by: X\n"
                    "Normalization, SQL joins, functional dependency, primary key\n")
-PLAIN = "hello, please call me when you are free, thanks"
+PLAIN = "zxqv blorp, wibble fnord quux"  # no clue at all
 
 
 class Home:
@@ -142,7 +142,7 @@ class TestContentNaming:
         path = make_pdf(home.downloads / "scan2.pdf", "this is some plain text, without any heading at all.",
                         title="Microsoft Word - Garden Redesign Plan.docx")
         proposal = home.engine.process(path, wait=False)
-        assert proposal.status == PENDING and proposal.proposed_name == "Garden_Redesign_Plan.pdf"
+        assert home.where(proposal) == "Sorted/Personal/Garden_Redesign_Plan.pdf"
 
     def test_non_latin_titles_keep_their_vowel_signs(self, home):
         proposal = home.run("DOC-WA1.txt", "विज्ञान की किताब\nयह एक पाठ है जिसमें लिखा गया है")
@@ -341,12 +341,12 @@ class TestRulesInAction:
 
     def test_keywords_match_whole_words(self, home):
         home.rule("Put files about art into Art")
-        assert home.run("x1.txt", "we start the party at the apartment on friday").status == PENDING
+        assert home.where(home.run("x1.txt", "we start the party at the apartment on friday")).startswith("Sorted/Personal/")
 
-    def test_weakly_classified_match_is_confirmed_first(self, home):
+    def test_a_rule_also_catches_a_weakly_classified_file(self, home):
         home.rule("Put lecture notes into Notes")
         proposal = home.run("x1.txt", "some words then, and in a chapter further on, words again.")
-        assert proposal.destination_dir == home.sorted / "Notes" and proposal.status == PENDING
+        assert home.where(proposal) == "Sorted/Notes/Lecture_Notes.txt"
 
     def test_specific_rule_beats_default_structure(self, home):
         home.rule("Structure all files like <Category>/<Year>")
@@ -370,11 +370,10 @@ class TestRulesInAction:
         home.rule('Move invoices to Finance and rename them to "{company}_{year}_{nonsense}"')
         assert home.where(home.run("Nice Name.txt", INVOICE)) == "Sorted/Finance/ACME_Labs_2026.txt"
 
-    def test_file_type_rule_covers_unreadable_types_only_when_asked(self, home):
-        assert home.run("IMG-1.jpg", b"\xff\xd8\xff") is None
-        home.rule("Save photos to Pictures")
-        assert home.where(home.run("IMG-2.jpg", b"\xff\xd8\xff")) == "Sorted/Pictures/IMG-2.jpg"
-        assert home.run("setup.exe", b"MZ") is None
+    def test_file_type_rule_beats_the_kind_of_file(self, home):
+        assert home.run("notes.xyz", b"\xff\xd8\xff") is None
+        home.rule("Save photos to Camera")
+        assert home.where(home.run("IMG-2.jpg", b"\xff\xd8\xff")) == "Sorted/Camera/IMG-2.jpg"
 
     def test_year_rule_uses_the_documents_own_date(self, home):
         home.rule("Put invoices from 2025 into Old Invoices")

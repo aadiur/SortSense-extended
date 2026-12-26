@@ -1,6 +1,6 @@
 """
-What a file says about study: the course, the kind of exam, and everyday words that give away
-what a document is about when nothing more precise does. Offline, no LLM.
+What a file says about study: the course and the kind of exam. And the few broad folders
+that are made when none of the user's own fits. Offline, no LLM.
 """
 from __future__ import annotations
 
@@ -41,21 +41,6 @@ _STUDY_NAME = re.compile(
     r"\b(?:unit|chapter|chap|ch|module|mod|lecture|lec|lesson|tutorial|tut|week)\s*\d|\b\d{2}[a-z]{3}\d{3}\b|"
     r"\b(?:[ivx]+|\d(?:st|nd|rd|th)?)\s*sem(?:ester)?\b|\b(?:lecture|tutorial|syllabus|lab|question|questions|exam|exams|quiz|pyq|"
     r"midterm|notes|assignment|homework|worksheet|textbook|course|semester|theorem|solutions?|slides|cheat ?sheet)\b", re.I)
-
-_CUES: dict[str, tuple[str, frozenset[str]]] = {area: (kind, frozenset(words.split())) for area, kind, words in (
-    ("Education", "Study Material",
-     "question questions marks answer answers student students course semester university college exam examination lecture "
-     "chapter unit module syllabus theorem proof lemma definition example examples exercise exercises problem problems solution "
-     "solve explain derive calculate compute algorithm program output input function equation formula diagram theory concept "
-     "concepts learning tutorial assignment experiment laboratory faculty professor department engineering textbook quiz"),
-    ("Finance", "Financial Document",
-     "amount payment paid total balance account bank tax gst price cost rupees inr usd debit credit transaction invoice bill "
-     "refund budget expense expenses income loan interest emi upi"),
-    ("Employment", "Work Document",
-     "client project deliverable deliverables stakeholder stakeholders milestone milestones roadmap team manager employee "
-     "company business meeting proposal scope timeline deadline sprint requirements strategy marketing sales quarter revenue hr"),
-)}
-
 
 @dataclass(frozen=True)
 class Course:
@@ -129,21 +114,18 @@ def is_study_name(filename: str) -> bool:
     return bool(_STUDY_NAME.search(_spaced(filename)))
 
 
-def broad_area(text: str) -> tuple[str, str, float, tuple[str, ...]] | None:
-    """(category, type, confidence, words) judged by everyday words, for files nothing else explains."""
-    words = set(re.findall(r"[a-z]+", text[:20_000].lower()))
-    ranked = sorted(((len(words & cues), area) for area, (_, cues) in _CUES.items()), reverse=True)
-    (best, area), (second, _) = ranked[0], ranked[1]
-    if best < 4 or best - second < 2:
-        return None
-    found = tuple(sorted(words & _CUES[area][1]))
-    return area, _CUES[area][0], round(min(0.60, 0.36 + 0.03 * (best - 3)), 2), found
-
-
 # A few broad folders, made only when none of the user's own folders fits
 _BROAD = {"Research": "Education", "Circulars": "Education", "Utilities": "Finance", "Taxes": "Finance", "Insurance": "Finance",
-          "Resumes": "Work", "Employment": "Work", "Meetings": "Work", "Letters": "Personal", "Legal": "Personal"}
-_BY_KIND = {".pptx": "Presentations", ".xlsx": "Spreadsheets", ".csv": "Spreadsheets"}
+          "Resumes": "Work", "Employment": "Work", "Meetings": "Work", "Letters": "Personal", "Legal": "Personal", "General": "Personal"}
+_BY_KIND = {f".{ext}": folder for folder, extensions in {
+    "Presentations": "pptx ppt odp key", "Spreadsheets": "xlsx xls xlsm csv ods numbers", "Books": "epub mobi azw3",
+    "Pictures": "jpg jpeg png gif bmp tif tiff webp heic heif svg ico raw cr2 nef psd ai",
+    "Videos": "mp4 mkv mov avi webm wmv m4v 3gp flv mpg mpeg", "Music": "mp3 wav m4a flac aac ogg opus wma amr",
+    "Archives": "zip rar 7z tar gz tgz bz2 xz", "Installers": "exe msi msix deb rpm apk xapk iso img dmg pkg appimage",
+    "Code": "py ipynb java c cpp h hpp cs js ts jsx tsx html htm css php rb go rs kt swift r m sql sh bat ps1 json xml yaml yml dart",
+}.items() for ext in extensions.split()}
+OTHER_EXTS = frozenset(_BY_KIND)          # filed by kind: nothing inside them can be read
+INSTALLER_EXTS = frozenset(ext for ext, folder in _BY_KIND.items() if folder == "Installers")
 
 
 def broad_folder(category: str, study: bool) -> str:

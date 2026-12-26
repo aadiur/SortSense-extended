@@ -2,14 +2,15 @@
 Keeps an installed copy of SortSense up to date.
 
 The newest published release on GitHub is looked up, downloaded in the background and checked
-against the SHA-256 that GitHub reports for it. On Windows it is installed when SortSense closes;
+against the SHA-256 published with it. The release pages are used rather than GitHub's API, which
+allows only 60 requests an hour for everyone behind one address (a college, an office). A download
+that was cut off goes on where it stopped. On Windows it is installed when SortSense closes;
 on Ubuntu installing needs a password, so it waits until the user asks. The request carries
 nothing about the user or their files. SORTSENSE_AUTO_UPDATE=false turns it off.
 """
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import os
 import re
@@ -28,9 +29,11 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 REPOSITORY = "aadiur/sortsense-extended"  # installed copies follow the releases of this repository
-LATEST = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
+LATEST = f"https://github.com/{REPOSITORY}/releases/latest"  # leads to .../releases/tag/v1.2.3
+SUMS = "SHA256SUMS.txt"
 FILES = {"win32": "SortSense-Setup.exe", "linux": "SortSense.deb"}
-FIRST_CHECK, EVERY = 8, 6 * 3600  # seconds
+FIRST_CHECK, EVERY = 8, 30 * 60  # seconds
+AFTER_FAILURE = (60, 5 * 60, 15 * 60)
 MAX_BYTES = 1_000_000_000
 
 
@@ -44,16 +47,34 @@ def is_installed() -> bool:
     return bool(getattr(sys, "frozen", False)) and sys.platform in FILES
 
 
-def _open(url: str):
-    if not url.startswith("https://"):
-        raise ValueError(f"Not a secure address: {url}")
-    context = ssl.create_default_context()
+def _contexts() -> list[ssl.SSLContext]:
+    """The certificates of this computer, then our own list: a fresh Windows does not have them all yet."""
+    system = ssl.create_default_context()
     bundle = Path("/etc/ssl/certs/ca-certificates.crt")
     if sys.platform == "linux" and bundle.exists():  # the packaged Python does not know where Ubuntu keeps them
-        context.load_verify_locations(bundle)
-    request = urllib.request.Request(url, headers={"User-Agent": "SortSense", "Accept": "application/vnd.github+json"
-                                                   if url == LATEST else "application/octet-stream"})
-    return urllib.request.urlopen(request, timeout=30, context=context)
+        system.load_verify_locations(bundle)
+    try:
+        import certifi
+        return [system, ssl.create_default_context(cafile=certifi.where())]
+    except (ImportError, OSError):
+        return [system]
+
+
+def _open(url: str, start: int = 0, head: bool = False):
+    if not url.startswith("https://"):
+        raise ValueError(f"Not a secure address: {url}")
+    headers = {"User-Agent": "SortSense"} | ({"Range": f"bytes={start}-"} if start else {})
+    request = urllib.request.Request(url, headers=headers, method="HEAD" if head else "GET")
+    contexts = _contexts()
+    for context in contexts:
+        try:
+            return urllib.request.urlopen(request, timeout=30, context=context)
+        except urllib.error.HTTPError:
+            raise
+        except urllib.error.URLError as exc:
+            if not isinstance(exc.reason, ssl.SSLCertVerificationError) or context is contexts[-1]:
+                raise
+    raise AssertionError("unreachable")
 
 
 def _sha256(path: Path) -> str:
@@ -68,6 +89,7 @@ class Updater:
         self.installed = is_installed() if installed is None else installed
         self.state, self.version, self.checked_at = "idle", None, None
         self.restart = False
+        self.updated = False      # this is the first start of a newer version
         self._file: Path | None = None
         self._digest = ""
         self._stop = threading.Event()
@@ -75,21 +97,38 @@ class Updater:
 
     def start(self) -> None:
         if self.installed:
+            self.updated = self._is_newer_than_last_time()
             threading.Thread(target=self._run, daemon=True, name="sortsense-updates").start()
 
     def _run(self) -> None:
         self._stop.wait(FIRST_CHECK)
+        failures = 0
         while not self._stop.is_set():
             if settings.auto_update:
                 self.check()
-            self._stop.wait(EVERY)
+            failures = failures + 1 if self.state == "failed" else 0
+            self._stop.wait(AFTER_FAILURE[min(failures, len(AFTER_FAILURE)) - 1] if failures else EVERY)
+
+    def _folder(self) -> Path:
+        folder = settings.state_file.with_name("updates")
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    def _is_newer_than_last_time(self) -> bool:
+        try:
+            note = self._folder() / "version.txt"
+            before = parse_version(note.read_text(encoding="utf-8")) if note.is_file() else None
+            note.write_text(__version__, encoding="utf-8")
+            return before is not None and before < parse_version(__version__)
+        except OSError:
+            return False
 
     def stop(self) -> None:
         self._stop.set()
 
     def status(self) -> dict:
         return {"installed": self.installed, "state": self.state, "version": self.version,
-                "checked_at": self.checked_at, "needs_password": sys.platform == "linux"}
+                "checked_at": self.checked_at, "updated": self.updated, "needs_password": sys.platform == "linux"}
 
     def check(self) -> None:
         """Look for a newer release and download it. Never raises: no internet is an ordinary situation."""
@@ -98,21 +137,22 @@ class Updater:
                 return
             self.state = "checking"
             try:
-                with _open(LATEST) as answer:
-                    release = json.loads(answer.read(5_000_000))
+                with _open(LATEST, head=True) as answer:
+                    newest = parse_version(answer.geturl().rsplit("/", 1)[-1])
                 self.checked_at = time.time()
-                newest = parse_version(str(release.get("tag_name", "")))
                 if newest is None or newest <= parse_version(__version__):
                     self.state = "idle"
                     return
-                name = FILES[sys.platform]
-                asset = next((a for a in release.get("assets", []) if a.get("name") == name), None)
-                digest = str((asset or {}).get("digest") or "")
-                if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                name, self.version = FILES[sys.platform], ".".join(map(str, newest))
+                files = f"https://github.com/{REPOSITORY}/releases/download/v{self.version}"
+                with _open(f"{files}/{SUMS}") as answer:
+                    sums = answer.read(100_000).decode("ascii", "replace")
+                found = re.search(rf"^([0-9a-f]{{64}})[ *]+{re.escape(name)}\s*$", sums, re.M)
+                if not found:
                     raise ValueError(f"The release has no {name} that can be verified")
-                self.version, self.state = ".".join(map(str, newest)), "downloading"
-                self._digest = digest.removeprefix("sha256:")
-                self._file = self._download(asset["browser_download_url"], name)
+                self.state, self._digest = "downloading", found.group(1)
+                logger.info("Version %s is out, downloading it", self.version)
+                self._file = self._download(f"{files}/{name}", name)
                 self.state = "ready"
                 logger.info("Version %s is ready to be installed", self.version)
             except urllib.error.HTTPError as exc:
@@ -124,21 +164,38 @@ class Updater:
                 logger.info("Could not check for updates: %s", exc)
 
     def _download(self, url: str, name: str) -> Path:
-        folder = settings.state_file.with_name("updates")
-        folder.mkdir(parents=True, exist_ok=True)
+        folder = self._folder()
         target = folder / name
         if target.is_file() and _sha256(target) == self._digest:  # downloaded earlier, not installed yet
             return target
-        part, size = target.with_name(name + ".part"), 0
-        with _open(url) as answer, open(part, "wb") as out:
-            while chunk := answer.read(1 << 20):
-                size += len(chunk)
-                if self._stop.is_set() or size > MAX_BYTES:
-                    raise ValueError("The download was stopped")
-                out.write(chunk)
+        part = folder / f"{self._digest[:12]}-{name}.part"
+        for old in folder.glob("*.part"):  # of a version that is no longer the newest
+            if old != part:
+                old.unlink(missing_ok=True)
+        size = part.stat().st_size if part.is_file() else 0
+        try:
+            answer = _open(url, start=size)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 416 or not size:  # 416: there is nothing after what we have
+                raise
+            answer = None
+        if answer is not None:
+            with answer:
+                more = size and getattr(answer, "status", 200) == 206
+                size = size if more else 0
+                with open(part, "ab" if more else "wb") as out:
+                    while chunk := answer.read(1 << 18):
+                        size += len(chunk)
+                        if size > MAX_BYTES:
+                            raise ValueError("The file is too large")
+                        out.write(chunk)
+                        if self._stop.is_set():
+                            raise InterruptedError("SortSense was closed; the download goes on next time")
         if _sha256(part) != self._digest:
-            part.unlink(missing_ok=True)
-            raise ValueError("The downloaded file is damaged")
+            expected = getattr(answer, "length", None)
+            if not expected:  # complete, and still wrong
+                part.unlink(missing_ok=True)
+            raise ValueError("The downloaded file is damaged or incomplete")
         os.replace(part, target)
         return target
 

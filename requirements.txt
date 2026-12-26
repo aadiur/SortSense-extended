@@ -8,6 +8,7 @@ pillow
 fastapi
 uvicorn
 python-multipart
+certifi
 pywebview
 PySide6-WebEngine; sys_platform == "linux"
 qtpy; sys_platform == "linux"

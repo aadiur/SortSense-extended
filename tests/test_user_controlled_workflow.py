@@ -230,16 +230,15 @@ class TestUncertainDocuments:
         f = tmp_path / "x1.txt"
         f.write_text("Grandma's banana bread recipe: mix flour, sugar and bananas, then bake for an hour.", encoding="utf-8")
         prop = process_file(f, base_dir=tmp_path / "S", wait=False)
-        assert prop.destination_dir is None and prop.category == "Unclassified"
-        assert prop.proposed_name == "x1.txt"
+        assert prop.destination_dir == tmp_path / "S" / "Personal" and prop.category == "Personal"
 
     def test_mixed_subject_is_ambiguous_not_forced(self):
         doc = _doc("mix.txt", "Notes on graph and tree traversal. Also relations and sets.")
         a = deterministic_analyze_document(doc)
         assert a.confidence < 0.85  # never auto-confident on thin/mixed evidence
 
-    def test_unsupported_extension_is_ignored(self, tmp_path):
-        f = tmp_path / "photo.jpg"
+    def test_unknown_extension_is_ignored(self, tmp_path):
+        f = tmp_path / "photo.xyz"
         f.write_bytes(b"\xff\xd8\xff")
         assert process_file(f, wait=False) is None
 

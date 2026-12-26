@@ -10,8 +10,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.analysis_models import DocumentAnalysis
+from app.areas import find_area
 from app.config import settings
-from app.courses import broad_area, exam_kind, exam_title, find_course, is_study_name
+from app.courses import exam_kind, exam_title, find_course, is_study_name
 from app.doctypes import BY_SLUG, DocType, classify_type, normalize
 from app.extraction import (
     DocumentDate,
@@ -22,7 +23,7 @@ from app.extraction import (
     find_year,
 )
 from app.naming import clean_filename, is_generic_filename
-from app.topics import classify_topic, clean_title, detect_subject, suggest_title
+from app.topics import classify_topic, clean_title, detect_subject, is_sender_line, suggest_title
 
 if TYPE_CHECKING:
     from app.document import NormalizedDocument
@@ -31,7 +32,16 @@ _MAX_CONFIDENCE = 0.92
 _AUTO_HINT = 0.70
 
 # Records whose sender helps tell them apart. Utility bills read better without it.
-_SENDER_TYPES = {"invoice", "receipt", "bank_statement", "payslip", "insurance", "offer_letter"}
+_SENDER_TYPES = {"invoice", "receipt", "bank_statement", "payslip", "insurance", "offer_letter", "loan_document", "internship",
+                 "quotation"}
+_VAGUE_TYPES = {"certificate", "letter"}
+# Records of one person, where the name tells one family member's from another's
+_PERSON_TYPES = {"id_document", "admit_card", "marksheet", "student_certificate"}
+_PERSON = re.compile(r"(?:^|\s{2,})(?:full |candidate |student )?name(?: of the candidate)?\s*[:\-]?\s+((?:[^\W\d_][\w.']*[ ]?){1,4}?)"
+                     r"(?=\s{2,}|\s*$|\s+(?:dob|sex|age|reg)\b)", re.I | re.M)
+_PART = re.compile(r"(?:chapter|unit|module|lecture|lesson|tutorial|week|part|experiment|topic|session)_", re.I)
+# Titles that say what a document is about but not what it is
+_TITLE_AND_LABEL = {"manual", "timetable", "syllabus", "lab_record", "proposal", "invitation"}
 _SEMESTER = re.compile(r"\b(semester\s*[-:]?\s*(?:\d+|[ivx]+)|sem\s*[-:]?\s*\d+|spring|fall)\b", re.I)
 
 
@@ -67,6 +77,8 @@ _SPECIFIC_LABEL_TYPES = {"tax_document", "medical_report", "offer_letter", "lett
 
 
 def _label(t: DocType, matched: tuple[str, ...]) -> str:
+    if precise := next((name for phrase, name in t.names if phrase in matched), None):
+        return precise
     if t.slug in _SPECIFIC_LABEL_TYPES:
         return next((p.title() for p in matched if p in t.strong), t.label)
     return t.label
@@ -83,32 +95,48 @@ def _record_name(t: DocType, text: str, org: str | None, d: DocumentDate | None,
         label = "Tax Invoice"
     elif t.slug == "travel_ticket" and "boarding pass" in normalize(text[:3000]):
         label = "Boarding Pass"
+    if org:
+        org = re.sub(rf"\s*{re.escape(label)}\s*$", "", org, flags=re.I)  # 'ICICI Bank Credit Card Statement'
+        org = org.title().replace(" Of ", " of ") if org.isupper() and len(org.split()) > 2 else org
     if t.slug in _SENDER_TYPES and org and normalize(org) not in normalize(label):
         # "HDFC Bank" + "Bank Statement" -> "HDFC Bank Statement"
         if org.split()[-1].lower() == label.split()[0].lower() and len(org.split()) > 1:
             org = " ".join(org.split()[:-1])
         parts.append(org)
     parts.append(label)
+    if t.slug in _PERSON_TYPES:
+        if person := _PERSON.search(text[:3000]):
+            parts.append(person.group(1).strip().title())
+        if t.slug == "id_document":
+            return " ".join(parts)  # the only dates on it are of birth and expiry
     if t.slug == "invoice" and (number := extract_reference_number(text)):
         parts.append(number)
-    if d:
+    if d and label not in ("Experience Letter", "Relieving Letter"):  # its first date is the day the job began
         parts.append(d.iso() if t.slug == "travel_ticket" else d.month_year())
     return " ".join(parts)
 
 
 def _suggest_filename(document: "NormalizedDocument", t: DocType | None, subject: str | None,
-                      org: str | None, d: DocumentDate | None, matched: tuple[str, ...] = ()) -> str:
+                      org: str | None, d: DocumentDate | None, matched: tuple[str, ...] = (), area: str = "") -> str:
     """Content-based filename; falls back to the original when the content offers nothing."""
     text = document.text
     if t and t.record:
         return clean_filename(_record_name(t, text, org, d, matched), document.file_name)
-    title = suggest_title(text, subject)
+    if document.extension in ("xlsx", "xls", "csv", "ods"):
+        return document.file_name  # a row of column names is no title
+    title = suggest_title(text, subject, org)
     if not title and document.title and not is_generic_filename(document.title):
         title = clean_title(document.title)
     if title:
         name = title
-        if subject and normalize(subject) not in normalize(title):
+        if area and not subject and is_sender_line(title):
+            name = " ".join(p for p in (org or title.replace("_", " "), area, d.month_year() if d else "") if p)
+        if subject and normalize(subject) not in normalize(title) and not (t and t.slug in ("timetable", "syllabus")) and (
+                len(title.split("_")) <= 4 or _PART.match(title)):
             name = f"{subject}_{title}"
+        if t and t.slug in _TITLE_AND_LABEL and not (
+                set(normalize(label := _label(t, matched)).split()) & set(normalize(name).split())):
+            name = f"{name}_{label}"
         if t and t.slug in ("circular", "meeting_minutes") and d and str(d.year) not in name:
             name = f"{name}_{d.month_year()}"
     elif t:
@@ -176,6 +204,7 @@ def deterministic_analyze_document(document: "NormalizedDocument") -> DocumentAn
             confidence = min(confidence, 0.80)
             evidence.append(f"Also resembles: {result.rival.label}")
 
+    area_label = ""
     category = doc_type.category if doc_type else "General"
     type_slug = doc_type.slug if doc_type else "Unclassified"
     if subject and has_topic and topic.subject == subject:
@@ -188,10 +217,15 @@ def deterministic_analyze_document(document: "NormalizedDocument") -> DocumentAn
     if not doc_type and confidence < 0.35 and (subject or course or is_study_name(document.file_name)):
         category, type_slug, confidence = subject or "Education", "Study Material", 0.50
         evidence.append(f"The {'text' if course else 'name'} points to {subject or 'study material'}")
-    elif confidence < 0.35 and has_text and (area := broad_area(text)):
-        category, type_slug, confidence, words = area
-        doc_type = None
-        evidence.append("Uses words such as " + ", ".join(words[:6]))
+    elif confidence < 0.45 and has_text and (area := find_area(text)):  # a vague type is worth less than all the words
+        if doc_type and doc_type.study and area.category == "Education":
+            confidence = max(confidence, area.confidence)  # still lecture notes, for a rule about those
+        else:
+            category, type_slug, confidence = area.category, area.label, area.confidence
+            doc_type, area_label = None, area.label
+        evidence.append("Uses words such as " + ", ".join(area.words[:6]) if area.words else "An ordinary text")
+    if doc_type and doc_type.slug in _VAGUE_TYPES and (area := find_area(text)) and area.words:
+        category = area.category  # a certificate of interest is about money, one of fitness about health
     if doc_type:
         evidence.append(f"Looks like {doc_type.label}: " + (", ".join(matched[:5]) or "heading"))
     elif type_slug == "Unclassified" and has_text:
@@ -208,7 +242,7 @@ def deterministic_analyze_document(document: "NormalizedDocument") -> DocumentAn
     return DocumentAnalysis(
         document_type=type_slug,
         category=category,
-        new_filename=clean_filename(title, document.file_name) if title else (_suggest_filename(document, doc_type, subject, organization, found, result.matched)
+        new_filename=clean_filename(title, document.file_name) if title else (_suggest_filename(document, doc_type, subject, organization, found, result.matched, area_label)
                       if has_text else document.file_name),
         summary=f"[Deterministic Engine] Identified as {type_slug} ({category}) with evidence confidence {confidence:.2f}.",
         confidence=confidence,

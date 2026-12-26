@@ -63,6 +63,33 @@ jobs:
           Get-ChildItem "$HOME\.sortsense" -Recurse -Filter *.log* | ForEach-Object { Get-Content $_.FullName -Tail 40 }
           if ($now -ne $latest) { throw "Still $now" }
 
+  # A copy that believes it is old has to replace itself with the published version, with this version's updater
+  own-updater:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - shell: pwsh
+        run: |
+          Set-Content app\__init__.py '__version__ = "1.0.0"'
+          python -m PyInstaller sortsense.spec --noconfirm
+          if ($LASTEXITCODE -ne 0) { throw 'The build failed' }
+          $app = Start-Process dist\SortSense\SortSense.exe -PassThru
+          Start-Sleep 9; $app.CloseMainWindow() | Out-Null; $app.WaitForExit(30000) | Out-Null   # perhaps during the download
+          Get-ChildItem "$HOME\.sortsense\updates" | Format-Table Name, Length
+          $app = Start-Process dist\SortSense\SortSense.exe -PassThru
+          foreach ($i in 1..40) { Start-Sleep 3; if (Test-Path "$HOME\.sortsense\updates\SortSense-Setup.exe") { break } }
+          Start-Sleep 3; $app.CloseMainWindow() | Out-Null; $app.WaitForExit(30000) | Out-Null
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{5C1D8213-9E4B-4E38-A32B-975F78DE26A1}_is1'
+          foreach ($i in 1..30) { Start-Sleep 3; $now = (Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion; if ($now) { break } }
+          Get-Content "$HOME\.sortsense\sortsense.log" -Tail 30
+          "Installed by itself: $now"
+          if (-not $now) { throw 'The update was not installed' }
+
   windows:
     runs-on: windows-latest
     steps:

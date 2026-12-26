@@ -20,7 +20,7 @@ from app.config import settings
 from app.courses import broad_folder, exam_title, folder_for_kind
 from app.doctypes import BY_SLUG, CATEGORY_ALIASES
 from app.intent.path_validator import PathValidator
-from app.naming import choose_filename, clean_filename, clean_folder_name
+from app.naming import choose_filename, clean_filename, clean_folder_name, tidy_filename
 
 if TYPE_CHECKING:
     from app.analysis_models import DocumentAnalysis
@@ -113,7 +113,7 @@ def build_proposal(
         warnings.append(f"Could not read content ({document.extraction_status}).")
 
     name = choose_filename(source.name, analysis.new_filename if document.extraction_status == "ok" else "",
-                           force=bool(exam_title(document)))
+                           force=bool(exam_title(document)), sure=not unknown)
     category = "Unclassified" if unknown else clean_folder_name(analysis.category, "Unsorted")
     destination: Path | None = None
     needs_review = False
@@ -147,7 +147,7 @@ def build_proposal(
             evidence.append(f"Folder '{similar.name}' holds a file with a similar name")
         elif kind := folder_for_kind(source):
             destination, confidence = _broad_destination(base, kind, folder_index), max(confidence, 0.40)
-            evidence.append(f"Nothing says what it is about, so it goes with your {kind.lower()}")
+            evidence.append(f"Goes with your {kind.lower()}")
         else:
             warnings.append("Nothing in this file says where it belongs - choose a destination yourself.")
         if destination is not None and unknown:
@@ -162,6 +162,16 @@ def build_proposal(
     if destination is not None and (destination / name).exists():
         proposal.warnings.append("A file with this name already exists there; a numbered copy will be created.")
     return proposal
+
+
+def propose_by_kind(path: Path, base_dir: Path | None = None, folder_index: "FolderIndex | None" = None) -> Proposal | None:
+    """Photos, videos, archives, programs...: nothing to read, so the kind of file decides. The name stays."""
+    kind = folder_for_kind(path)
+    if kind is None or path.with_name(f"{path.stem}_files").is_dir():  # a saved web page needs its folder beside it
+        return None
+    destination, confidence = _broad_destination(Path(base_dir or settings.sorted_base_dir), kind, folder_index), 0.95
+    return Proposal(path, path.name, tidy_filename(path.name), destination.name, destination, confidence,
+                    [f"Goes with your {kind.lower()}"], needs_review=confidence < settings.confidence_threshold)
 
 
 def _broad_destination(base: Path, name: str, folder_index: "FolderIndex | None") -> Path:

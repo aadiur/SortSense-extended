@@ -401,6 +401,7 @@ function prefs() {
 let told = null;
 async function lookForUpdate() {
   const u = await get('app/update').catch(() => null);
+  if (u?.updated && !told) { told = D.app.version; toast(`Updated to SortSense ${told}`); }
   if (u?.state === 'ready' && told !== u.version) { told = u.version; toast(`SortSense ${u.version} is ready`, u.needs_password ? 'Install' : 'Restart now', () => attempt(() => post('app/update/install'))); }
   if (!u || u.installed) setTimeout(lookForUpdate, 60000);
 }

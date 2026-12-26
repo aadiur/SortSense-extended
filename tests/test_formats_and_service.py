@@ -24,7 +24,7 @@ from tests.pdf_factory import make_pdf, page_image, scanned_pdf
 
 BILL = ("BSES Rajdhani Power Limited\nElectricity Bill\nBill Month: September 2026\nConsumer No: 100\n"
         "Units consumed: 230\nAmount Payable: Rs 1,840\n")
-UNCLEAR = "hello, please call me when you are free, thanks"
+UNCLEAR = "zxqv blorp, wibble fnord quux"  # no clue at all
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
 
@@ -128,18 +128,16 @@ class TestScansAndPhotos:
         image.rotate(90, expand=True).save(path, exif=exif)
         assert engine.process(path, wait=False).executed_path.name == "Electricity_Bill_September_2026.jpg"
 
-    def test_ordinary_pictures_are_left_alone(self, make, tmp_path):
+    def test_ordinary_pictures_keep_their_name(self, make, tmp_path):
         engine = make()
         noise = Image.effect_noise((800, 600), 80)
         noise.save(tmp_path / "Downloads" / "IMG-1.png")
         sign = Image.new("L", (800, 600), 255)
         ImageDraw.Draw(sign).text((50, 50), "Welcome to the beautiful seaside village, enjoy your holiday", fill=0, font_size=24)
         sign.save(tmp_path / "Downloads" / "IMG-2.png")
-        assert engine.process(tmp_path / "Downloads" / "IMG-1.png", wait=False) is None
-        assert engine.process(tmp_path / "Downloads" / "IMG-2.png", wait=False) is None
-        engine.add_instruction("Save photos to Pictures")
-        moved = engine.process(tmp_path / "Downloads" / "IMG-2.png", wait=False)
-        assert moved.executed_path == tmp_path / "Sorted" / "Pictures" / "IMG-2.png"
+        for name in ("IMG-1.png", "IMG-2.png"):
+            moved = engine.process(tmp_path / "Downloads" / name, wait=False)
+            assert moved.executed_path == tmp_path / "Sorted" / "Pictures" / name
 
     def test_can_be_switched_off(self, tmp_path, monkeypatch):
         monkeypatch.setattr(settings, "ocr", False)

@@ -344,7 +344,7 @@ The demo covers: launching the app, dropping a test PDF into the watched directo
 - **[Outfit](https://github.com/Outfitio/Outfit-Fonts) and [Hepta Slab](https://github.com/mjlagattuta/Hepta-Slab) (OFL 1.1):** Fonts, included in the app.
 - **[`pydantic`](https://github.com/pydantic/pydantic) (MIT):** Data validation — used for all structured data models across the pipeline.
 - **[`ollama-python`](https://github.com/ollama/ollama-python) (MIT):** Optional Python client for the local Ollama daemon (`requirements-ai.txt`).
-- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 495 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
+- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 517 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
 
 ## Setup and Usage
 
@@ -445,7 +445,7 @@ python -m app.main --serve            # the same, plus the REST API on http://12
 
 ### Running the Test Suite
 
-The SortSense automated test suite contains **495 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package, nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
+The SortSense automated test suite contains **517 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package, nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
 
 ```bash
 # Run the entire test suite
@@ -467,6 +467,7 @@ pytest -v
 - **Intent Models & Configuration (`tests/test_intent_models.py`, `tests/test_config.py`):** Pydantic schemas, validation constraints, and configurable academic year calculation.
 - **Destination Intelligence & Organization Modes (`tests/test_destination_resolver.py`, `tests/test_modes_integration.py`):** Mode A (AI-Directed), Mode B (Manual Destination), Mode C (Hybrid), manual overrides, and 5-tier conflict resolution.
 - **Path Security & Filesystem Safety (`tests/test_path_validator.py`, `tests/test_executor_and_undo.py`):** Directory traversal prevention (`../`), null bytes, Windows reserved device names (`CON`, `PRN`), symlink escapes, collision suffixing (`_1`, `_2`), and 1-click operation rollback / undo.
+- **Everyday files (`tests/test_everyday_files.py`):** More than 200 made-up downloads (bills, tickets, reports, letters, recipes...) that must land where a person would put them, and get a name that says what they are.
 - **Window and screens (`tests/test_desktop.py`):** The launch key, dashboard figures, previewing, reviewing, undoing and the order of rules.
 - **Planner (`tests/test_planner.py`):** Non-destructive plan generation and per-file approve/reject.
 - **Baseline Pipeline (`tests/test_ingestion.py`, `tests/test_analysis.py`, `tests/test_validation.py`, `tests/test_organizer.py`, `tests/test_watcher.py`):** Original 177 baseline tests covering watchers, text extractors, validation layers, and router logic.
@@ -481,7 +482,7 @@ pytest -v
 Neither needs Python, and sorting never needs an internet connection.
 
 #### Automatic updates
-An installed SortSense looks for a new release on GitHub when it opens and every six hours after that. It downloads the release in the background and checks it against the SHA-256 that GitHub reports. On Windows it is installed when SortSense closes, or at once with **Restart now**. On Ubuntu the system asks for your password first. The request contains nothing about you or your files; set `SORTSENSE_AUTO_UPDATE=false` to turn it off.
+An installed SortSense looks for a new release on GitHub when it opens and every 30 minutes after that (sooner after a failed try). It downloads the release in the background and checks it against the SHA-256 published with the release; a download that was cut off goes on where it stopped. On Windows it is installed when SortSense closes, or at once with **Restart now**. On Ubuntu the system asks for your password first. The request contains nothing about you or your files; set `SORTSENSE_AUTO_UPDATE=false` to turn it off.
 
 #### Publishing a new version
 1. Change `__version__` in `app/__init__.py` and update `CHANGELOG.md`.

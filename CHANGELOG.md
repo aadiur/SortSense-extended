@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.2
+- Files of every kind are sorted. Photos, videos, music, archives, installers and code go to a folder for their kind and keep their name. An installer that was just downloaded stays until the next start, so it can still be opened.
+- Many more documents are recognized: IDs, visas, loan and investment papers, quotations, scans and test reports, timetables, lab records, invitations, manuals, tickets, recipes and more. Everything else goes by its vocabulary, so readable files no longer wait in Review.
+- Names such as `CAS_nov26.pdf` or `HT_23CSE114.pdf` are replaced by a name that says what the file is.
+- Updates: SortSense looks every 30 minutes instead of every 6 hours, no longer depends on GitHub's hourly limit, continues a download that was cut off, and says so after it was updated.
+- The Windows installer no longer asks to accept a licence.
+
 ## 1.2.1
 - Files are filed instead of queued. SortSense uses your closest folder, or makes one of a few broad ones (Education, Finance, Work, Personal, Medical, Travel). Only files without any clue wait in Review.
 - University exam papers are recognized and named after the course, the exam and the date.

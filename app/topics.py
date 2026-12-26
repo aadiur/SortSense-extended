@@ -154,7 +154,9 @@ class TopicResult:
 
 
 def _lines(text: str) -> list[str]:
-    return [ln.strip() for ln in text.splitlines() if ln.strip()]
+    """Lines without the bullet in front ('\u2022', '-', or the 'o' Word uses)."""
+    stripped = (re.sub(r"^\s*(?:[\u2022\u25cf\u25aa\u25e6*\u2013-]|o(?=\s+[A-Z]))\s+", "", ln).strip() for ln in text.splitlines())
+    return [ln for ln in stripped if ln]
 
 
 def classify_topic(text: str, filename: str = "") -> TopicResult:
@@ -250,8 +252,9 @@ def detect_subject(text: str) -> str | None:
 
 # Lines that open many documents but never describe them.
 _NOT_A_TITLE = re.compile(
-    r"^(?:dear|to|from|date|dated|page|ref|reference|confidential|draft|name|roll|phone|tel|email|e-mail|address|"
-    r"www|https?|cc|sir|madam|hi|hello|hey|thank\w*|regards|yours|sincerely)\b", re.I)
+    r"^(?:dear|with love|love|to|from|date|dated|page|ref|reference|confidential|draft|name|roll|phone|tel|email|e-mail|address|"
+    r"www|https?|cc|sir|madam|hi|hello|hey|thank\w*|regards|yours|sincerely|(?:patient|applicant|candidate|employee|customer|student)(?:'s)?\s*(?:name|id|no|code|:)|"
+    r"register|registration|account|booking id|order id|age|dob|signed|submitted)\b", re.I)
 
 
 def _is_title(line: str) -> bool:
@@ -263,9 +266,31 @@ def _is_title(line: str) -> bool:
     return letters >= 3 and letters >= 0.5 * len(line.replace(" ", ""))
 
 
-def suggest_title(text: str, subject: str | None = None) -> str | None:
+_DOCUMENT_NOUN = re.compile(
+    r"\b(?:report|letter|form|certificate|policy|statement|guide|order|plan|application|description|review|specification|handbook|"
+    r"worksheet|key|notice|appraisal|manual|advice|receipt|bill|will|horoscope|syllabus|schedule|proposal|sheet|card|summary|"
+    r"complaint|pass|challan|memo|chart|extract|passbook|notes|checklist|profile|manual|instructions|deed|licen[cs]e|permit|declaration|survey|checklist|itinerary|record)\s*(?:$|\d|\bof\b|\bfor\b)", re.I)
+_SENDER_LINE = re.compile(r"\b(?:ltd|limited|llp|inc|corporation|bank|university|college|institute|hospital|government|ministry|"
+                          r"department|board|commission|private|foundation|school|clinic|diagnostics)\b", re.I)
+
+
+def is_sender_line(line: str) -> bool:
+    """'Zomato Limited' says who, not what."""
+    return bool(_SENDER_LINE.search(line.replace("_", " "))) and not _DOCUMENT_NOUN.search(line.replace("_", " "))
+
+
+def suggest_title(text: str, subject: str | None = None, sender: str | None = None) -> str | None:
     """Pick a concise human title from the document content (no filename hardcoding)."""
     lines = _lines(text[:3000])
+    for i, ln in enumerate(lines[:4]):  # 'Weekly Status Report' rather than the company printed above it
+        if _is_title(ln) and _DOCUMENT_NOUN.search(ln) and ":" not in ln and len(ln.split()) <= 8:
+            above = lines[i - 1] if i else ""
+            if len(ln.split()) <= 2 and above and ":" not in above and _is_title(above) and len(above.split()) <= 6:
+                return clean_title(f"{above} {ln}")  # 'Operating Instructions' of what
+            if not is_generic_filename(ln):
+                return clean_title(ln)
+            if sender:
+                return clean_title(f"{sender} {ln}")  # 'Final Bill' alone says too little
     for ln in lines[:15]:
         m = _TITLE_LINE_RE.match(ln)
         if m and (title := clean_title(m.group(1))) and re.search(r"[^\W\d_]{2}", title):
@@ -277,9 +302,9 @@ def suggest_title(text: str, subject: str | None = None) -> str | None:
     for ln in lines[:8]:
         if _is_title(ln) and re.search(
                 r"\b(circular|notification|examination paper|question paper|lecture notes|study material|"
-                r"agreement|certificate|minutes)\b", ln, re.I):
+                r"agreement|certificate|minutes of)\b", ln, re.I):
             return clean_title(ln)
-    for ln in lines[:3]:
+    for ln in sorted(lines[:3], key=lambda ln: (bool(_SENDER_LINE.search(ln)), ":" in ln and ln != lines[0])):
         if _is_title(ln) and not is_generic_filename(ln):  # "Notes" alone is no better than the old name
             return clean_title(ln)
     return None

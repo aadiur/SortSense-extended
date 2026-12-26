@@ -21,7 +21,7 @@ AppUpdatesURL={#MyAppURL}
 DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
-LicenseFile=..\LICENSE
+; No licence page: the MIT licence asks nothing of the person who uses the program. It is installed with it.
 OutputDir=..\dist
 ; No version in the name, so a link to the latest release never changes
 OutputBaseFilename=SortSense-Setup

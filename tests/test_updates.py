@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import sys
 import time
 
@@ -20,15 +19,23 @@ FILE = b"a new installer"
 def github(monkeypatch):
     """A stand-in for GitHub: change .tag, .digest or .body to break it."""
     class Fake:
-        tag, body, digest, asked = "v99.0.0", FILE, "sha256:" + hashlib.sha256(FILE).hexdigest(), []
+        tag, body, digest, asked, supports_resume = "v99.0.0", FILE, hashlib.sha256(FILE).hexdigest(), [], True
 
-        def open(self, url):
-            self.asked.append(url)
+        def open(self, url, start=0, head=False):
+            self.asked.append((url.rsplit("/", 1)[-1], start))
             if url == updates.LATEST:
-                return io.BytesIO(json.dumps({"tag_name": self.tag, "assets": [
-                    {"name": name, "digest": self.digest, "browser_download_url": f"https://files/{name}"}
-                    for name in updates.FILES.values()]}).encode())
-            return io.BytesIO(self.body)
+                answer = io.BytesIO()
+                answer.geturl = lambda: f"https://github.com/x/y/releases/tag/{self.tag}"
+                return answer
+            if url.endswith(updates.SUMS):
+                return io.BytesIO("".join(f"{self.digest}  {name}\n" for name in updates.FILES.values()).encode())
+            answer = io.BytesIO(self.body[start:] if self.supports_resume else self.body)
+            answer.status = 206 if start and self.supports_resume else 200
+            return answer
+
+        @property
+        def downloads(self):
+            return [start for name, start in self.asked if name in updates.FILES.values()]
 
     fake = Fake()
     fake.asked = []
@@ -49,7 +56,7 @@ def test_a_newer_release_is_downloaded_once(github):
     assert updater._file.read_bytes() == FILE
     again = Updater(installed=True)
     again.check()
-    assert again.state == "ready" and len([u for u in github.asked if u != updates.LATEST]) == 1
+    assert again.state == "ready" and github.downloads == [0]
 
 
 @pytest.mark.parametrize("tag", ["v0.0.1", f"v{updates.__version__}", "nightly"])
@@ -57,10 +64,10 @@ def test_nothing_else_is_installed(github, tag):
     github.tag = tag
     updater = Updater(installed=True)
     updater.check()
-    assert updater.state == "idle" and github.asked == [updates.LATEST]
+    assert updater.state == "idle" and github.asked == [("latest", 0)]
 
 
-@pytest.mark.parametrize("change", [{"body": b"something else"}, {"digest": ""}, {"digest": "sha256:short"}])
+@pytest.mark.parametrize("change", [{"body": b"something else"}, {"digest": ""}, {"digest": "short"}])
 def test_a_file_that_cannot_be_verified_is_refused(github, change):
     for name, value in change.items():
         setattr(github, name, value)
@@ -70,8 +77,30 @@ def test_a_file_that_cannot_be_verified_is_refused(github, change):
     assert not list(settings.state_file.with_name("updates").glob("*")) if updater.version else True
 
 
+@pytest.mark.parametrize("supports_resume", [True, False])
+def test_a_download_that_was_cut_off_goes_on(github, supports_resume):
+    github.supports_resume = supports_resume
+    first = Updater(installed=True)
+    first._stop.set()  # SortSense is closed during the download
+    first.check()
+    [part] = settings.state_file.with_name("updates").glob("*.part")
+    part.write_bytes(FILE[:5])
+    assert first.state == "failed"
+    second = Updater(installed=True)
+    second.check()
+    assert second.state == "ready" and second._file.read_bytes() == FILE and github.downloads == [0, 5]
+    assert not list(settings.state_file.with_name("updates").glob("*.part"))
+
+
+def test_a_new_version_says_so_once(monkeypatch):
+    assert Updater(installed=True)._is_newer_than_last_time() is False
+    monkeypatch.setattr(updates, "__version__", "99.0.0")
+    assert Updater(installed=True)._is_newer_than_last_time() is True
+    assert Updater(installed=True)._is_newer_than_last_time() is False
+
+
 def test_no_internet_is_not_an_error(monkeypatch):
-    def offline(url):
+    def offline(url, **_):
         raise OSError("no network")
     monkeypatch.setattr(updates, "_open", offline)
     updater = Updater(installed=True)
@@ -81,7 +110,7 @@ def test_no_internet_is_not_an_error(monkeypatch):
 
 
 def test_nothing_published_yet_is_not_a_failure(monkeypatch):
-    def missing(url):
+    def missing(url, **_):
         raise updates.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
     monkeypatch.setattr(updates, "_open", missing)
     updater = Updater(installed=True)

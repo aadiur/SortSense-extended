@@ -11,6 +11,7 @@ licences. All of them allow free and commercial use.
 | `tessdata_fast` English data | Apache 2.0 (`assets/tessdata/LICENSE`) |
 | pypdf | BSD-3-Clause |
 | Pillow | MIT-CMU |
+| certifi | MPL 2.0 |
 | Pydantic | MIT |
 | watchdog | Apache 2.0 |
 | FastAPI and Starlette | MIT and BSD-3-Clause |
