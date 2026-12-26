@@ -100,6 +100,8 @@ UNUSED_QT = re.compile(
     r'|plugins/(platforminputcontexts/libqtvirtualkeyboard|virtualkeyboard|qmltooling|renderers|sceneparsers|geometryloaders))')
 a.binaries = [f for f in a.binaries if not UNUSED_QT.match(f[0].replace('\\', '/'))]
 a.datas = [f for f in a.datas if not UNUSED_QT.match(f[0].replace('\\', '/'))]
+# A look that is still being tried out on localhost
+a.datas = [f for f in a.datas if not f[0].replace('\\', '/').startswith('app/web/next/')]
 
 pyz = PYZ(
     a.pure,

@@ -228,7 +228,7 @@ const pages = {
   Review() {
     const r = D.review[0];
     if (!r) return `<h1>Review</h1><div class="done" style="--i:1;height:70%">${FOLDER}<h2>Nothing to check</h2><small>Files SortSense is unsure about wait here for you.</small></div>`;
-    const why = [...r.evidence, ...r.warnings.filter(w => !/^(Confidence |Not confident enough)/.test(w))].map(say).filter(Boolean);
+    const why = [...r.evidence, ...r.warnings.filter(w => !/^(Confidence |Nothing in this file says)/.test(w))].map(say).filter(Boolean);
     return `<div class="top"><div><h1>Review</h1><p class="soft">Drag a card right to file it, or left to leave the file where it is.</p></div></div><div class="deckwrap" style="--i:1"><div id="deck">${D.review.slice(0, 3).map(card).reverse().join('')}</div>
 <div><h2>What SortSense saw</h2><p style="margin:10px 0 26px;overflow-wrap:anywhere">${why.map(esc).join('<br>') || 'Nothing it could use.'}</p>${r.error ? `<p class="warn" style="margin-bottom:26px" role="alert">Not moved: ${esc(r.error)}</p>` : ''}<h2>How sure it is</h2><div class="meter"><i style="width:${pct(r.confidence)}%"></i><u style="left:${pct(D.settings.confidence_threshold)}%"></u></div><small>${pct(r.confidence)}% sure. ${D.settings.auto_organize ? `It files on its own from ${pct(D.settings.confidence_threshold)}%.` : 'Filing on its own is off, so every file waits here.'}</small>${D.review.length > 1 ? `<h2 style="margin:30px 0 6px">Next</h2><ul>${D.review.slice(1, 6).map(n => `<li style="padding:7px 0;overflow-wrap:anywhere">${esc(n.original_name)}</li>`).join('')}</ul>${D.review.length > 6 ? `<small>and ${D.review.length - 6} more</small>` : ''}` : ''}</div></div>`;
   },
