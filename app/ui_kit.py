@@ -451,6 +451,10 @@ class Text(Drawn):
             widest = max((self.measure(line, self._role) for line in self._text.split("\n")), default=0)
             self.resize(width=(widest + self._lead()) / self._get_widget_scaling() + 2)
 
+    def _set_scaling(self, *args, **kwargs):
+        super()._set_scaling(*args, **kwargs)
+        self._fit()  # fonts do not grow exactly with the scaling
+
     def paint(self, width: int, height: int):
         lead, step = self._lead(), self.px(TYPE[self._role][1])
         lines = wrap(lambda t: self.measure(t, self._role), self._text, max(20, width - lead + 1)) if self._text else []

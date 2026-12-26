@@ -529,6 +529,18 @@ def test_inspector_moves_below_the_list_in_a_narrow_window(app):
     assert wait(app, lambda: int(app._side.grid_info()["column"]) == 0, 3)
 
 
+def test_short_texts_stay_on_one_line_when_the_display_scaling_changes(app):
+    app.show_rules()
+    hint = app._rules_list.hint
+    try:
+        for scaling in (1.25, 1.5, 2.0, 1.0):
+            ctk.set_widget_scaling(scaling)
+            wait(app)
+            assert len(hint.canvas.find_all()) == 1, scaling
+    finally:
+        ctk.set_widget_scaling(1.0)
+
+
 def test_long_names_keep_their_extension(app):
     width = 90
     lines = ui.wrap(lambda t: app._stats.measure(t, "body"), "a_very_long_name_" * 12 + "final.pdf", width, 3)
