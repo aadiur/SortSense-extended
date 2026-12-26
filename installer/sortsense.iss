@@ -7,7 +7,7 @@
   #error Pass the version, for example /DMyAppVersion=1.1.0
 #endif
 #define MyAppPublisher "SortSense Team"
-#define MyAppURL "https://github.com/Minnolter12/SortSense"
+#define MyAppURL "https://github.com/aadiur/sortsense-extended"
 #define MyAppExeName "SortSense.exe"
 
 [Setup]
@@ -22,6 +22,10 @@ DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 ; No licence page: the MIT licence asks nothing of the person who uses the program. It is installed with it.
+VersionInfoVersion={#MyAppVersion}
+VersionInfoProductName={#MyAppName}
+VersionInfoProductVersion={#MyAppVersion}
+VersionInfoDescription={#MyAppName} Setup
 OutputDir=..\dist
 ; No version in the name, so a link to the latest release never changes
 OutputBaseFilename=SortSense-Setup

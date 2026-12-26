@@ -20,6 +20,7 @@ extra_datas = [
     ('LICENSE', '.'),
     ('THIRD_PARTY_NOTICES.md', '.'),
     ('README.md', '.'),
+    ('PRIVACY.md', '.'),
 ] + collect_data_files('pypdfium2_raw') + collect_data_files('pypdfium2')
 
 # Hidden imports to ensure dynamic modules are discovered
@@ -112,6 +113,25 @@ pyz = PYZ(
     cipher=block_cipher,
 )
 
+version_info = None
+if sys.platform == 'win32':  # shown under Properties > Details
+    from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, StringStruct, StringTable,
+                                                     VarFileInfo, VarStruct, VSVersionInfo)
+    version = re.search(r'"([\d.]+)"', Path('app/__init__.py').read_text(encoding='utf-8')).group(1)
+    numbers = (*map(int, version.split('.')), 0)
+    version_info = VSVersionInfo(
+        ffi=FixedFileInfo(filevers=numbers, prodvers=numbers),
+        kids=[StringFileInfo([StringTable('040904B0', [
+            StringStruct('CompanyName', 'SortSense Team'),
+            StringStruct('FileDescription', 'SortSense'),
+            StringStruct('FileVersion', version),
+            StringStruct('InternalName', 'SortSense'),
+            StringStruct('LegalCopyright', 'MIT License'),
+            StringStruct('OriginalFilename', 'SortSense.exe'),
+            StringStruct('ProductName', 'SortSense'),
+            StringStruct('ProductVersion', version)])]),
+            VarFileInfo([VarStruct('Translation', [0x0409, 1200])])])
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -129,6 +149,7 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon='assets/icon.ico',
+    version=version_info,
 )
 
 coll = COLLECT(

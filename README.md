@@ -481,6 +481,9 @@ pytest -v
 
 Neither needs Python, and sorting never needs an internet connection.
 
+#### Code signing policy
+Signing of the Windows installer has been applied for and is **not active yet**. Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Roles and what is signed: [CODE_SIGNING.md](CODE_SIGNING.md). What the app does and does not send: [PRIVACY.md](PRIVACY.md).
+
 #### Automatic updates
 An installed SortSense looks for a new release on GitHub when it opens and every 30 minutes after that (sooner after a failed try). It downloads the release in the background and checks it against the SHA-256 published with the release; a download that was cut off goes on where it stopped. On Windows it is installed when SortSense closes, or at once with **Restart now**. On Ubuntu the system asks for your password first. The request contains nothing about you or your files; set `SORTSENSE_AUTO_UPDATE=false` to turn it off.
 

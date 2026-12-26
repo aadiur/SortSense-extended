@@ -92,6 +92,9 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read  # SignPath checks that this workflow built the file
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -101,6 +104,42 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q --ignore=tests/smoke_test_live.py
       - run: python -m PyInstaller sortsense.spec --noconfirm
+      # Off until SignPath has accepted the project and SIGNPATH_ORGANIZATION_ID is set; see CODE_SIGNING.md
+      - name: Is this a version to be signed?
+        id: signing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORGANIZATION: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          wanted=false
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' app/__init__.py)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ -n "$ORGANIZATION" && "$GITHUB_EVENT_NAME" == push ]]; then
+            published=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name')
+            grep -qxF "v$version" <<< "$published" || wanted=true
+          fi
+          echo "wanted=$wanted" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        id: unsigned-app
+        if: steps.signing.outputs.wanted == 'true'
+        with:
+          name: unsigned-app
+          path: dist/SortSense/SortSense.exe
+          if-no-files-found: error
+      - uses: signpath/github-action-submit-signing-request@v3
+        if: steps.signing.outputs.wanted == 'true'
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 7200  # a person approves it
+          parameters: |
+            version: "${{ steps.signing.outputs.version }}"
+          output-artifact-directory: dist/SortSense
       - name: Test the packaged app
         shell: pwsh
         run: |
@@ -121,6 +160,36 @@ jobs:
           $version = python -c "import app; print(app.__version__)"
           & build\Tools.InnoSetup.6.7.3\tools\ISCC.exe "/DMyAppVersion=$version" installer\sortsense.iss
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+      - uses: actions/upload-artifact@v4
+        id: unsigned-installer
+        if: steps.signing.outputs.wanted == 'true'
+        with:
+          name: unsigned-installer
+          path: dist/SortSense-Setup.exe
+          if-no-files-found: error
+      - uses: signpath/github-action-submit-signing-request@v3
+        if: steps.signing.outputs.wanted == 'true'
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 7200  # a person approves it
+          parameters: |
+            version: "${{ steps.signing.outputs.version }}"
+          output-artifact-directory: dist
+      - name: The files say who they are, and are signed when they should be
+        shell: pwsh
+        run: |
+          foreach ($file in 'dist\SortSense\SortSense.exe', 'dist\SortSense-Setup.exe') {
+            $info = (Get-Item $file).VersionInfo
+            $signature = (Get-AuthenticodeSignature $file).Status
+            "$file | $($info.ProductName) $($info.ProductVersion) | $signature"
+            if ("$($info.ProductName)".Trim() -ne 'SortSense' -or -not "$($info.ProductVersion)".Trim()) { throw 'Name or version is missing' }
+            if ('${{ steps.signing.outputs.wanted }}' -eq 'true' -and $signature -ne 'Valid') { throw 'Not signed' }
+          }
       - name: Install it and test the installed app
         shell: pwsh
         run: |
@@ -233,5 +302,6 @@ jobs:
             gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber ./*
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
           else
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SortSense $tag" --generate-notes ./*
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SortSense $tag" --generate-notes \
+              --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/CODE_SIGNING.md) · [Privacy](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/PRIVACY.md)" ./*
           fi
