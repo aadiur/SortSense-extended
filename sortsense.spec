@@ -1,42 +1,45 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
 PyInstaller build specification for SortSense.
-Packages SortSense as a standalone Windows One-Folder desktop application.
+Packages SortSense as a standalone one-folder desktop application for Windows and Linux.
 Excludes extraneous global packages (torch, pandas, scipy, etc.) to keep build fast and lean.
 """
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 
-# Collect all CustomTkinter theme JSONs and font assets
-ctk_datas = collect_data_files('customtkinter')
-
 # Additional project assets
 extra_datas = [
     ('assets', 'assets'),
+    ('app/web', 'app/web'),
     ('LICENSE', '.'),
     ('THIRD_PARTY_NOTICES.md', '.'),
     ('README.md', '.'),
-] + ctk_datas + collect_data_files('pypdfium2_raw') + collect_data_files('pypdfium2')
+] + collect_data_files('pypdfium2_raw') + collect_data_files('pypdfium2')
 
 # Hidden imports to ensure dynamic modules are discovered
 hidden_imports = (
-    collect_submodules('customtkinter')
-    + collect_submodules('watchdog')
+    collect_submodules('watchdog')
     + collect_submodules('app.intent')
     + [
         'pypdf',
         'pypdfium2',
         'tesserocr',
         'PIL',
-        'PIL._tkinter_finder',  # loaded by name when an icon is shown
         'pydantic',
         'pydantic_core',
         'watchdog.observers.read_directory_changes',
+        # loaded by name
+        'uvicorn.loops.asyncio',
+        'uvicorn.protocols.http.h11_impl',
+        'uvicorn.lifespan.off',
+        'python_multipart',
+        'webview.platforms.winforms' if sys.platform == 'win32' else 'webview.platforms.qt',
     ]
 )
 
@@ -49,9 +52,14 @@ excludes = [
     'pytest',
     '_pytest',
     'unittest',
-    'fastapi',
-    'uvicorn',
-    'starlette',
+    'tkinter',
+    'PyQt5',
+    'PyQt6',
+    'PySide2',
+    'webview.platforms.android',
+    'webview.platforms.cef',
+    'webview.platforms.cocoa',
+    'webview.platforms.gtk',
     'torch',
     'torchvision',
     'torchaudio',
@@ -66,6 +74,7 @@ excludes = [
     'cv2',
     'tensorboard',
     'lxml',
+    'numpy',
 ]
 
 a = Analysis(
@@ -84,6 +93,14 @@ a = Analysis(
     noarchive=False,
 )
 
+# Qt brings its whole toolkit; the web view needs only a part of it
+UNUSED_QT = re.compile(
+    r'PySide6/Qt/(qml/|translations/(?!qtwebengine_locales/en-US)|resources/qtwebengine_devtools'
+    r'|lib/libQt6(3D|Quick3D|QuickControls2|QuickDialogs2|Labs|Graphs|Charts|DataVis|VirtualKeyboard|ShaderTools)'
+    r'|plugins/(platforminputcontexts/libqtvirtualkeyboard|virtualkeyboard|qmltooling|renderers|sceneparsers|geometryloaders))')
+a.binaries = [f for f in a.binaries if not UNUSED_QT.match(f[0].replace('\\', '/'))]
+a.datas = [f for f in a.datas if not UNUSED_QT.match(f[0].replace('\\', '/'))]
+
 pyz = PYZ(
     a.pure,
     a.zipped_data,
@@ -99,7 +116,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,  # Windowed GUI application (no black terminal popup)
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -115,7 +132,7 @@ coll = COLLECT(
     a.zipfiles,
     a.datas,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     name='SortSense',
 )

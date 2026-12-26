@@ -62,6 +62,7 @@ class Proposal:
     error: str | None = None
     operation_id: str | None = None
     executed_path: Path | None = None
+    by_user: bool = True                  # False when the engine approved it by itself
     rule: "OrganizationRule | None" = None
     id: int = field(default_factory=lambda: next(_ids))
 
@@ -218,12 +219,12 @@ class ProposalManager:
             p.destination_dir = self.base_dir / folder
             return p
 
-    def approve(self, pid: int) -> Proposal:
+    def approve(self, pid: int, by_user: bool = True) -> Proposal:
         with self._lock:
             p = self._require_open(pid)
             if p.destination_dir is None:
                 raise ValueError("Choose a destination folder before approving.")
-            p.status = APPROVED
+            p.status, p.by_user = APPROVED, by_user
             return p
 
     def reject(self, pid: int) -> Proposal:
@@ -231,6 +232,14 @@ class ProposalManager:
         with self._lock:
             p = self._require_open(pid)
             p.status = REJECTED
+            return p
+
+    def reopen(self, pid: int) -> Proposal:
+        """Take a rejection back."""
+        with self._lock:
+            p = self._require_open(pid)
+            if p.status == REJECTED:
+                p.status = PENDING
             return p
 
     def approve_many(self, pids: list[int]) -> tuple[list[int], dict[int, str]]:
@@ -271,7 +280,8 @@ class ProposalManager:
                     raise ValueError("No destination chosen.")
                 record = self._executor.execute_move(
                     p.source_path, Path(p.destination_dir), p.proposed_name, rule=p.rule,
-                    mode_name="rule" if p.rule else p.engine, confidence=p.confidence)
+                    mode_name="rule" if p.rule else p.engine, confidence=p.confidence,
+                    reason="; ".join(p.evidence[:3]) or None, by_user=p.by_user)
                 p.status, p.operation_id, p.error = EXECUTED, record.operation_id, None
                 p.executed_path = Path(record.destination_path)
                 ok += 1

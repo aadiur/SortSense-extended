@@ -26,7 +26,7 @@ echo ✅ Setup Complete!
 echo --------------------------------------------------------
 echo To launch the SortSense UI, run:
 echo   .venv\Scripts\activate
-echo   python -m app.gui
+echo   python sortsense.py
 echo --------------------------------------------------------
 echo Optional local AI (not needed for any core feature): see INSTALL.md
 pause

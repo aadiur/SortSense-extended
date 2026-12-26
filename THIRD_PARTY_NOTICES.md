@@ -13,5 +13,15 @@ licences. All of them allow free and commercial use.
 | Pillow | MIT-CMU |
 | Pydantic | MIT |
 | watchdog | Apache 2.0 |
-| CustomTkinter | MIT |
-| Lucide icons | ISC, with parts from Feather under MIT (`assets/icons/LICENSE`) |
+| FastAPI and Starlette | MIT and BSD-3-Clause |
+| Uvicorn, h11 and python-multipart | BSD-3-Clause, MIT and Apache 2.0 |
+| pywebview, with bottle and proxy_tools | BSD-3-Clause, MIT and BSD |
+| Microsoft WebView2 SDK and pythonnet (Windows) | BSD-3-Clause and MIT |
+| Qt, Qt WebEngine and Qt for Python (Ubuntu) | LGPL-3.0; Qt WebEngine contains Chromium, mostly BSD-3-Clause |
+| QtPy (Ubuntu) | MIT |
+| Outfit and Hepta Slab fonts | SIL Open Font License 1.1 (`app/web/fonts/LICENSE.txt`) |
+
+Qt is included unmodified as separate shared libraries, which you may replace with your own build.
+Its source code is at <https://download.qt.io/official_releases/qt/> and
+<https://code.qt.io/cgit/pyside/pyside-setup.git/>. On Ubuntu the licence text is in
+`/usr/share/common-licenses/LGPL-3`.

@@ -1,12 +1,18 @@
 pydantic
 watchdog
+pypdf
 pypdfium2
 tesserocr
-fastapi[standard]
+pillow
+# The window and the local API behind it
+fastapi
+uvicorn
 python-multipart
+pywebview
+PySide6-WebEngine; sys_platform == "linux"
+qtpy; sys_platform == "linux"
+# Tests and packaging
 pytest
 pytest-mock
-customtkinter
-pillow
+httpx
 pyinstaller
-pypdf

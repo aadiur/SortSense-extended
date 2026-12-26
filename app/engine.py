@@ -42,6 +42,14 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _version(path: Path) -> tuple[int, int] | None:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_size, stat.st_mtime_ns
+
+
 class SortSenseEngine:
     """
     Watches folders, files what it is sure about, queues the rest for review.
@@ -100,6 +108,7 @@ class SortSenseEngine:
         self._queued_at: dict[Path, float] = {}
         self._state_lock = threading.Lock()
         self._restored: dict[Path, tuple[int, int]] = {}  # files put back by undo -> (size, mtime)
+        self._looked_at: dict[Path, tuple[int, int]] = {}  # files handled since launch -> (size, mtime)
 
     # -- lifecycle -------------------------------------------------------------
     @property
@@ -223,6 +232,8 @@ class SortSenseEngine:
                 logger.exception("Processing failed for %s", path)
                 self._notify(self.on_skipped, path, f"unexpected error: {exc}")
             with self._lock:
+                if (version := _version(path)) and not stopping.is_set():
+                    self._looked_at[path] = version
                 again = self._active.get(path, False)
                 if stopping.is_set():
                     return  # stop() has cleared the queue, and a new run may be using it
@@ -252,7 +263,7 @@ class SortSenseEngine:
             return None
         self.proposals.add(proposal)
         if self.auto_organize and not proposal.needs_review and proposal.destination_dir is not None:
-            self.proposals.approve(proposal.id)
+            self.proposals.approve(proposal.id, by_user=False)
             self.proposals.execute_approved([proposal.id])
         self._notify(self.on_result, proposal)
         return proposal
@@ -322,9 +333,36 @@ class SortSenseEngine:
             return False
         return known == (stat.st_size, stat.st_mtime_ns)
 
-    def organize_existing(self) -> int:
+    @property
+    def busy(self) -> int:
+        """How many files are being handled or are waiting for it."""
+        with self._lock:
+            return len(self._active)
+
+    def untouched_files(self) -> list[Path]:
+        """Files in the watched folders that SortSense has not looked at since it was opened."""
+        with self._lock:
+            seen, active = dict(self._looked_at), set(self._active)
+        return [p for p in self._existing_files() if p not in active and seen.get(p) != _version(p)]
+
+    def preview(self, limit: int = 40) -> list[Proposal]:
+        """What would happen to the untouched files. Moves nothing and queues nothing."""
+        def look(path: Path) -> Proposal | None:
+            try:
+                return process_file(path, base_dir=self.base_dir, rule_hook=self._apply_rules, wait=False,
+                                    folder_index=self.folders)
+            except Exception:  # one bad file must not hide the others
+                logger.exception("Preview failed for %s", path)
+                return None
+
+        with ThreadPoolExecutor(min(4, self._workers), thread_name_prefix="sortsense-preview") as pool:
+            return [p for p in pool.map(look, self.untouched_files()[:limit]) if p is not None]
+
+    def organize_existing(self, only_untouched: bool = False) -> int:
         """Queue supported files already sitting in the watched folders. Returns how many."""
-        files = self._existing_files()
+        if self._stopping.is_set():  # asked for while watching is paused
+            self._stopping = threading.Event()
+        files = self.untouched_files() if only_untouched else self._existing_files()
         for path in files:
             self.submit(path)
         return len(files)

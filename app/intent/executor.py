@@ -169,7 +169,8 @@ class SafeFileExecutor:
         item.executed_destination = Path(record.destination_path)
         return True, item.executed_destination, None
 
-    def _execute(self, item: OrganizationPlanItem, mode_name: str, confidence: float | None = None) -> tuple[OperationRecord | None, str | None]:
+    def _execute(self, item: OrganizationPlanItem, mode_name: str, confidence: float | None = None,
+                 **facts) -> tuple[OperationRecord | None, str | None]:
         # Resolve the folder but not the file itself: following a link would move its target
         src = item.original_path.parent.resolve() / item.original_path.name
         if src.is_symlink():
@@ -211,6 +212,7 @@ class SafeFileExecutor:
             mode=mode_name,
             confidence=confidence,
             can_undo=True,
+            **facts,
         )
         try:
             self.history.record_operation(record)
@@ -238,6 +240,8 @@ class SafeFileExecutor:
         rule: object | None = None,
         mode_name: str = "manual",
         confidence: float | None = None,
+        reason: str | None = None,
+        by_user: bool | None = None,
     ) -> OperationRecord:
         """
         Directly execute a collision-safe move for a single file and record history.
@@ -254,7 +258,7 @@ class SafeFileExecutor:
             explanation=f"Executed move to '{Path(destination_dir).name}'",
             status=PlanItemStatus.APPROVED,
         )
-        record, err = self._execute(item, mode_name, confidence)
+        record, err = self._execute(item, mode_name, confidence, reason=reason, by_user=by_user)
         if record is None:
             raise RuntimeError(err or "Failed to move file safely")
         return record
@@ -318,19 +322,9 @@ class SafeFileExecutor:
             return False, f"Failed to restore file to original path: {exc}"
 
         # Update record state
-        updated = OperationRecord(
-            operation_id=record.operation_id,
-            timestamp=record.timestamp,
-            original_path=record.original_path,
-            destination_path=str(restore_target),
-            status="undone",
-            rule_id=record.rule_id,
-            rule_name=record.rule_name,
-            mode=record.mode,
-            confidence=record.confidence,
-            can_undo=False,
-            error_message="Reversed by user",
-        )
+        updated = record.model_copy(update={
+            "destination_path": str(restore_target), "status": "undone", "can_undo": False,
+            "error_message": "Reversed by user"})
         try:
             self.history.update_record(updated)
         except Exception as exc:

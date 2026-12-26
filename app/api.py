@@ -1,7 +1,7 @@
 """
 SortSense REST API, for this computer only.
 
-Start it with ``python -m app.main --serve``; interactive documentation is at /docs.
+Start it with ``python -m app.main --serve``; the screens are at / and interactive documentation is at /docs.
 
     GET  /health   — liveness probe
     POST /analyze  — upload a document and receive structured analysis; moves nothing
@@ -29,14 +29,17 @@ from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app import __version__
 from app.analysis_models import DocumentAnalysis
 from app.analyzer import safe_analyze_document
+from app.desktop import router as window_router
 from app.ingestion import ingest_file
 from app.ocr import IMAGE_EXTENSIONS
 from app.organizer import decide
 from app.pipeline import SUPPORTED_EXTS
+from app.resources import get_resource_path
 from app.service_api import LocalOnly, router
 from app.validation import validate_analysis
 
@@ -63,6 +66,7 @@ app.add_middleware(LocalOnly)
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
                    allow_methods=["*"], allow_headers=["Content-Type"])
 app.include_router(router)
+app.include_router(window_router)
 
 
 # ---------------------------------------------------------------------------
@@ -206,3 +210,7 @@ def analyze(file: UploadFile = File(...)) -> JSONResponse:
             org_requires_review=decision.requires_review,
         )
     )
+
+
+# The screens. Last, so that it never hides an endpoint.
+app.mount("/", StaticFiles(directory=get_resource_path("app/web"), html=True), name="web")

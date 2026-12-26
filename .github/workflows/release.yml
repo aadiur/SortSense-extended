@@ -25,9 +25,10 @@ jobs:
       - name: Test the packaged app
         shell: pwsh
         run: |
+          $env:SORTSENSE_SMOKE_REPORT = "$PWD\smoke.txt"
           $app = Start-Process dist\SortSense\SortSense.exe -ArgumentList '--smoke-test' -PassThru
           if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'The app did not finish' }
-          if ($app.ExitCode -ne 0) { throw "The app failed with exit code $($app.ExitCode)" }
+          if ($app.ExitCode -ne 0) { Get-Content smoke.txt -ErrorAction SilentlyContinue; throw "The app failed with exit code $($app.ExitCode)" }
       - name: Build the installer
         shell: pwsh
         run: |
@@ -50,9 +51,9 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libegl1 libnss3 libxcb-cursor0 libxkbcommon-x11-0
       - run: pip install -r requirements.txt
-      - run: xvfb-run -a python -m pytest -q --ignore=tests/smoke_test_live.py
+      - run: python -m pytest -q --ignore=tests/smoke_test_live.py
       - run: python -m PyInstaller sortsense.spec --noconfirm
       - run: installer/linux/build_deb.sh
       - name: Test the installed package

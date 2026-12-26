@@ -75,7 +75,7 @@ def _absolute(value: Any) -> Path:
 def _theme(value: Any) -> str:
     """A usable theme, whatever was saved. An unknown one must not stop the window from opening."""
     value = str(value or "").strip().lower()
-    return value if value in ("light", "dark", "system") else "light"
+    return value if value in ("light", "dark", "system") else "dark"
 
 
 class Settings(BaseModel):

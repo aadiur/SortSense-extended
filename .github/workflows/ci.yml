@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - offline-core-engine
       - fix/sortsense-regression-restoration
   pull_request:
     branches:
@@ -59,6 +60,14 @@ jobs:
       - name: Build PyInstaller distribution
         run: |
           python -m PyInstaller sortsense.spec --noconfirm
+
+      - name: Test the packaged app
+        shell: pwsh
+        run: |
+          $env:SORTSENSE_SMOKE_REPORT = "$PWD\smoke.txt"
+          $app = Start-Process dist\SortSense\SortSense.exe -ArgumentList '--smoke-test' -PassThru
+          if (-not $app.WaitForExit(180000)) { $app.Kill(); throw 'The app did not finish' }
+          if ($app.ExitCode -ne 0) { Get-Content smoke.txt -ErrorAction SilentlyContinue; throw "The app failed with exit code $($app.ExitCode)" }
 
       - name: Upload Windows exe artifact
         uses: actions/upload-artifact@v4
