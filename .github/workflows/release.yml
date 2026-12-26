@@ -35,6 +35,34 @@ jobs:
           Get-Content out.txt, err.txt | Select-Object -Last 30
           if (-not $page -or $page.Content -notmatch 'mix.css') { throw 'The preview did not open' }
 
+  # The published version before the latest one, on a real Windows, has to become the latest one by itself
+  published-update:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - shell: pwsh
+        run: |
+          $tags = gh api "repos/$env:GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft|not) | .tag_name'
+          $latest, $before = $tags[0].TrimStart('v'), $tags[1]
+          "From $before to $latest"
+          gh release download $before -R $env:GITHUB_REPOSITORY -p SortSense-Setup.exe
+          Start-Process .\SortSense-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{5C1D8213-9E4B-4E38-A32B-975F78DE26A1}_is1'
+          "Installed: $((Get-ItemProperty $key).DisplayVersion)"
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\SortSense\SortSense.exe" -PassThru
+          foreach ($i in 1..40) {
+            Start-Sleep 3
+            if (Test-Path "$HOME\.sortsense\updates\SortSense-Setup.exe") { "Downloaded after $($i * 3) s"; break }
+          }
+          Start-Sleep 3
+          "Window closed: $($app.CloseMainWindow())"
+          $app.WaitForExit(30000)
+          foreach ($i in 1..30) { Start-Sleep 3; $now = (Get-ItemProperty $key).DisplayVersion; if ($now -eq $latest) { break } }
+          Get-ChildItem "$HOME\.sortsense" -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+          Get-ChildItem "$HOME\.sortsense" -Recurse -Filter *.log* | ForEach-Object { Get-Content $_.FullName -Tail 40 }
+          if ($now -ne $latest) { throw "Still $now" }
+
   windows:
     runs-on: windows-latest
     steps:
