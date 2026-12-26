@@ -80,6 +80,15 @@ def test_no_internet_is_not_an_error(monkeypatch):
     updater.finish()
 
 
+def test_nothing_published_yet_is_not_a_failure(monkeypatch):
+    def missing(url):
+        raise updates.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+    monkeypatch.setattr(updates, "_open", missing)
+    updater = Updater(installed=True)
+    updater.check()
+    assert updater.state == "idle" and updater.checked_at
+
+
 def test_only_secure_addresses():
     with pytest.raises(ValueError):
         updates._open("http://example.com/file")

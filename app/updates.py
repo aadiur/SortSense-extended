@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -122,6 +123,10 @@ class Updater:
                 self._file = self._download(asset["browser_download_url"], name)
                 self.state = "ready"
                 logger.info("Version %s is ready to be installed", self.version)
+            except urllib.error.HTTPError as exc:
+                self.state = "idle" if exc.code == 404 else "failed"  # 404: nothing was published yet
+                self.checked_at = time.time()
+                logger.info("Checked for updates: %s", exc)
             except Exception as exc:
                 self.state = "failed"
                 logger.info("Could not check for updates: %s", exc)

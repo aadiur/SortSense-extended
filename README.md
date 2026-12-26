@@ -344,7 +344,7 @@ The demo covers: launching the app, dropping a test PDF into the watched directo
 - **[Outfit](https://github.com/Outfitio/Outfit-Fonts) and [Hepta Slab](https://github.com/mjlagattuta/Hepta-Slab) (OFL 1.1):** Fonts, included in the app.
 - **[`pydantic`](https://github.com/pydantic/pydantic) (MIT):** Data validation — used for all structured data models across the pipeline.
 - **[`ollama-python`](https://github.com/ollama/ollama-python) (MIT):** Optional Python client for the local Ollama daemon (`requirements-ai.txt`).
-- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 479 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
+- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 480 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
 
 ## Setup and Usage
 
@@ -445,7 +445,7 @@ python -m app.main --serve            # the same, plus the REST API on http://12
 
 ### Running the Test Suite
 
-The SortSense automated test suite contains **479 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package, nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
+The SortSense automated test suite contains **480 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package, nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
 
 ```bash
 # Run the entire test suite
