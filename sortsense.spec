@@ -33,6 +33,7 @@ hidden_imports = (
         'pypdfium2',
         'tesserocr',
         'PIL',
+        'PIL._tkinter_finder',  # loaded by name when an icon is shown
         'pydantic',
         'pydantic_core',
         'watchdog.observers.read_directory_changes',
