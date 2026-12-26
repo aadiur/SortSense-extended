@@ -2,7 +2,10 @@
 ; Professional Windows Desktop Installer with Per-User Installation and Data Safety
 
 #define MyAppName "SortSense"
-#define MyAppVersion "1.1.0"
+; Pass the version from app/__init__.py: ISCC /DMyAppVersion=1.1.0 installer\sortsense.iss
+#ifndef MyAppVersion
+  #error Pass the version, for example /DMyAppVersion=1.1.0
+#endif
 #define MyAppPublisher "SortSense Team"
 #define MyAppURL "https://github.com/Minnolter12/SortSense"
 #define MyAppExeName "SortSense.exe"
@@ -20,7 +23,8 @@ DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 LicenseFile=..\LICENSE
 OutputDir=..\dist
-OutputBaseFilename=SortSense-Setup-v{#MyAppVersion}
+; No version in the name, so a link to the latest release never changes
+OutputBaseFilename=SortSense-Setup
 SetupIconFile=..\assets\icon.ico
 Compression=lzma2/max
 SolidCompression=yes

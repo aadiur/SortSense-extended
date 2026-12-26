@@ -3,7 +3,7 @@
 # Exit immediately if a command exits with a non-zero status
 set -e
 
-echo "🚀 Starting SortSense Setup for Linux/macOS..."
+echo "🚀 Starting SortSense Setup for Linux..."
 
 # 1. Check Python
 if ! command -v python3 &> /dev/null; then

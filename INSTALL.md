@@ -2,15 +2,16 @@
 
 ## Quick Install (Windows 10/11 x64)
 
-### Option A: Installer (recommended)
-1. Download `SortSense-Setup.exe` from the [GitHub Actions artifact](https://github.com/Minnolter12/SortSense/actions)
+1. Download `SortSense-Setup.exe` from the [latest release](https://github.com/Minnolter12/SortSense/releases/latest)
 2. Double-click to install (no admin rights needed; installs to `%LOCALAPPDATA%\Programs\SortSense`)
-3. Launch from **Start Menu → SortSense** or the Desktop shortcut
+3. If Windows says it does not recognize the app, choose **More info → Run anyway**
+4. Launch from **Start Menu → SortSense** or the Desktop shortcut
 
-### Option B: Portable ZIP
-1. Download `SortSense-Portable.zip`
-2. Extract anywhere (e.g. `D:\Tools\SortSense\`)
-3. Run `SortSense.exe` — no installation step
+## Quick Install (Ubuntu 22.04 or newer)
+
+1. Download `SortSense.deb` from the same page
+2. Open it with the app installer, or run `sudo apt install ./SortSense.deb`
+3. Launch **SortSense** from the applications menu
 
 ---
 

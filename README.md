@@ -367,7 +367,7 @@ git clone https://github.com/Minnolter12/bruteforceManager.git
 cd bruteforceManager
 ```
 
-**Linux / macOS:**
+**Linux:**
 ```bash
 chmod +x setup.sh
 ./setup.sh
@@ -413,7 +413,7 @@ SORTSENSE_WATCHED_DIR=/path/to/custom/watch/folder
 
 ### Running the Project
 
-**Linux / macOS:**
+**Linux:**
 ```bash
 source .venv/bin/activate
 python -m app.gui
@@ -474,34 +474,25 @@ pytest -v
 - **Planner & Review (`tests/test_planner.py`, `tests/test_gui_intent.py`):** Non-destructive plan generation, per-file approve/reject actions, and GUI callback integration.
 - **Baseline Pipeline (`tests/test_ingestion.py`, `tests/test_analysis.py`, `tests/test_validation.py`, `tests/test_organizer.py`, `tests/test_watcher.py`):** Original 177 baseline tests covering watchers, text extractors, validation layers, and router logic.
 
-## Windows Desktop Distribution (v1.0.0)
+## Downloads for Windows and Ubuntu
 
-> The published v1.0.0 files predate version 1.1.0 described in this README. Build the current version with `python -m PyInstaller sortsense.spec`, then compile `installer/sortsense.iss` with Inno Setup.
+| System | File | Install |
+| :--- | :--- | :--- |
+| Windows 10/11, 64-bit | `SortSense-Setup.exe` | Run it; no administrator rights needed. If Windows says it does not recognize the app, choose **More info → Run anyway**: the installer is not code-signed yet. |
+| Ubuntu 22.04 or newer, 64-bit | `SortSense.deb` | Open it with the app installer, or run `sudo apt install ./SortSense.deb` |
 
-SortSense is packaged as a native 64-bit Windows desktop application, available as both a standard setup installer and a standalone portable archive.
+Neither needs Python or an internet connection after the download.
 
-### Downloads & Verification
+#### Publishing a new version
+1. Change `__version__` in `app/__init__.py` and update `CHANGELOG.md`.
+2. Push a tag with the same version, for example `git tag v1.1.0 && git push origin v1.1.0`.
+3. GitHub builds and tests both files and attaches them to a **draft** release (`.github/workflows/release.yml`). Try them, then publish the draft.
 
-| Distribution | File | Size | SHA-256 Checksum |
-| :--- | :--- | :--- | :--- |
-| **Windows Installer** | `SortSense-Setup-v1.0.0.exe` | 44.02 MB | `D1844E60FDCF08262D14211E4F7C0EEA5349C4B71DFD35762EE7A6B252E888D5` |
-| **Portable ZIP** | `SortSense-Portable-v1.0.0.zip` | 58.21 MB | `556ECB4DF45AB18159E710425AC394D2BEB112078352BD2536F6FD4F986FBC30` |
-
-### Installation Instructions
-
-#### Option 1: Standard Windows Installer (Recommended)
-1. Download `SortSense-Setup-v1.0.0.exe`.
-2. Run the installer. It installs cleanly into `%LOCALAPPDATA%\Programs\SortSense` without requiring administrator privileges.
-3. Launch SortSense from the Desktop shortcut or Start Menu.
-
-#### Option 2: Portable ZIP (Zero Installation)
-1. Download `SortSense-Portable-v1.0.0.zip`.
-2. Extract the archive to any desired location (e.g., a secondary drive or USB flash drive).
-3. Run `SortSense.exe` inside the extracted folder.
-   > **Note on Portable Persistence:** By default, user rules, history, and preferences are safely stored in `%USERPROFILE%\.sortsense` so they persist across portable folder updates. To isolate rules completely to a custom path, set `SORTSENSE_RULES_FILE` and `SORTSENSE_HISTORY_FILE`.
+The file names never change, so these links always give the latest published version:
+`https://github.com/<owner>/<repository>/releases/latest/download/SortSense-Setup.exe` and `.../SortSense.deb`.
 
 #### Data Preservation on Uninstall
-Running `unins000.exe` or uninstalling via Windows Settings removes application binaries and shortcuts while **guaranteeing** that `%USERPROFILE%\.sortsense` (your personal rules, operation history, and settings) remains untouched.
+Uninstalling, through Windows Settings or `sudo apt remove sortsense`, removes the app and its shortcuts while **guaranteeing** that `.sortsense` in your user folder (your personal rules, operation history, and settings) remains untouched.
 
 ### Optional Ollama & Gemma 4 Setup
 

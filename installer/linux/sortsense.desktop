@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=SortSense
+Comment=Automatically rename and organize your downloads, offline
+Exec=sortsense
+Icon=sortsense
+Terminal=false
+Categories=Utility;FileTools;
+Keywords=files;organize;sort;rename;downloads;
+StartupWMClass=SortSense

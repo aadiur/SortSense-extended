@@ -10,6 +10,7 @@
 - Settings are saved, including the sorted folder and whether files move automatically.
 - The review queue survives a restart, and files that arrive while SortSense is closed are handled at the next start.
 - Local REST API for a new frontend (`python -m app.main --serve`).
+- Installers for Windows (`SortSense-Setup.exe`) and Ubuntu (`SortSense.deb`), built automatically for each version tag.
 - Diagnostic log in `~/.sortsense/sortsense.log`.
 
 ### Changed
