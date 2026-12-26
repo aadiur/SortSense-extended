@@ -240,6 +240,7 @@ def order_rules(order: RuleOrder, engine: SortSenseEngine = Engine) -> list[dict
         engine.rules.set_order(order.ids)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+    engine.recheck()
     return rules(engine)
 
 
@@ -248,6 +249,7 @@ def restore_rule(rule_id: str, engine: SortSenseEngine = Engine) -> dict:
     rule = engine.rules.restore_rule(rule_id)
     if rule is None:
         raise HTTPException(404, "This rule can no longer be restored.")
+    engine.recheck()
     return rule.model_dump(mode="json")
 
 

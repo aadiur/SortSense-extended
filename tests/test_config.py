@@ -44,7 +44,7 @@ class TestSettingsDefaults:
         monkeypatch.delenv("SORTSENSE_CONFIDENCE_THRESHOLD", raising=False)
         monkeypatch.delenv("FILEMIND_CONFIDENCE_THRESHOLD", raising=False)
         s = Settings()
-        assert s.confidence_threshold == pytest.approx(0.85)
+        assert s.confidence_threshold == pytest.approx(0.35)
 
     def test_default_sorted_base_dir(self, monkeypatch):
         monkeypatch.delenv("SORTSENSE_SORTED_DIR", raising=False)

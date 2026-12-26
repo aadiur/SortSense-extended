@@ -72,11 +72,55 @@ _LEXICON: dict[str, dict[str, int]] = {
         "named entity": 3, "part of speech": 3, "language model": 2, "word embedding": 3,
         "sentiment analysis": 3, "stemming": 2, "lemmatization": 3, "corpus": 2,
     },
-    "Python": {"python": 3, "pandas": 3, "numpy": 3, "list comprehension": 3, "pip install": 3, "def ": 1},
+    "Python": {"python": 3, "pandas": 3, "numpy": 3, "list comprehension": 3, "pip install": 3, "def ": 1,
+               "python program": 3, "program": 1},
+    "C Programming": {
+        "c programming": 3, "cprogramming": 3, "c program": 3, "printf": 3, "scanf": 3, "stdio h": 3, "stdio.h": 3, "pointers": 2,
+        "pointer": 1, "malloc": 3, "int main": 2, "structures and unions": 3,
+    },
+    "Digital Electronics": {
+        "digital electronics": 3, "digital systems": 3, "logic gates": 3, "flip flop": 3, "flip-flop": 3, "flip flops": 3,
+        "karnaugh map": 3, "k-map": 3, "combinational circuits": 3, "sequential circuits": 3, "multiplexer": 3,
+        "decoder": 2, "full adder": 3, "half adder": 3, "logic expression": 2, "boolean algebra": 2, "binary number": 2,
+    },
+    "Electrical Engineering": {
+        "electrical engineering": 3, "electronics engineering": 2, "kirchhoff": 3, "thevenin": 3, "norton": 2, "op-amp": 3,
+        "transistor": 3, "transistors": 3, "diode": 3, "resistor": 2, "capacitor": 2, "ac circuits": 3, "voltage": 2,
+        "transformer": 1, "inductor": 2, "rectifier": 3,
+    },
+    "Optimization": {
+        "optimization techniques": 3, "optimisation": 2, "optimization": 2, "linear programming": 3, "simplex method": 3,
+        "golden section": 3, "bracketing": 2, "steepest descent": 3, "lagrange multiplier": 3, "lagrange multipliers": 3,
+        "kkt": 3, "newton's method": 2, "optimality criteria": 3,
+    },
+    "Computer Architecture": {
+        "computer architecture": 3, "computer organization": 3, "instruction set": 3, "pipelining": 3, "cache memory": 3,
+        "risc-v": 3, "mips": 2, "assembly language": 3, "microprocessor": 3, "addressing modes": 3,
+    },
+    "Theory of Computation": {
+        "theory of computation": 3, "formal languages": 3, "finite automata": 3, "turing machine": 3, "context free grammar": 3,
+        "regular expression": 2, "pushdown automata": 3, "compiler design": 3,
+    },
+    "Software Engineering": {
+        "software engineering": 3, "software development life cycle": 3, "sdlc": 3, "waterfall model": 3, "use case diagram": 3,
+        "uml": 2, "agile": 1, "software testing": 3,
+    },
+    "Biology": {
+        "biology": 3, "bacteria": 2, "photosynthesis": 3, "dna": 2, "protein": 2, "enzyme": 2, "chromosome": 3, "genetics": 3,
+        "organism": 2,
+    },
+    "Economics": {
+        "economics": 3, "microeconomics": 3, "macroeconomics": 3, "supply and demand": 3, "inflation": 2, "gdp": 2,
+        "elasticity": 2,
+    },
     "Mathematics": {
         "calculus": 3, "linear algebra": 3, "matrix": 2, "matrices": 2, "eigenvalue": 3,
-        "derivative": 2, "integral": 2, "differential equation": 3, "probability": 2,
-        "statistics": 2, "theorem": 1, "mathematics": 2, "limit": 1,
+        "derivative": 2, "integral": 2, "differential equation": 3, "differential equations": 3, "probability": 2,
+        "statistics": 2, "theorem": 1, "mathematics": 2, "limit": 1, "limits": 1, "functions of several variables": 3,
+        "several variables": 3, "partial derivative": 3, "partial derivatives": 3, "partial differentiation": 3,
+        "multiple integrals": 3, "double integral": 3, "vector calculus": 3, "vector space": 3, "eigenvalues": 3,
+        "eigenvector": 3, "linear transformation": 3, "laplace transform": 3, "fourier series": 3, "maxima and minima": 3,
+        "continuity": 1, "differentiation": 2, "integration": 1, "determinant": 2, "random variable": 3,
     },
     "Physics": {
         "physics": 3, "quantum": 3, "electrodynamics": 3, "thermodynamics": 3, "velocity": 2,
@@ -165,7 +209,11 @@ _SUBJECT_HINTS: list[tuple[str, str]] = [
     ("DBMS", r"databases?|dbms|sql"), ("Computer Networks", r"computer networks?|networking"),
     ("DSA", r"data structures?|algorithms?|dsa"), ("OOPS", r"oops?|object[ -]oriented"),
     ("Discrete Mathematics", r"discrete math(?:ematics|s)?"),
-    ("Mathematics", r"mathematics|calculus|linear algebra|maths?"),
+    ("C Programming", r"c ?programming"), ("Digital Electronics", r"digital (?:electronics|systems|design|logic)"),
+    ("Optimization", r"optimi[sz]ation"), ("Electrical Engineering", r"electrical(?: and electronics)?(?: engineering)?"),
+    ("Computer Architecture", r"computer (?:architecture|organi[sz]ation)"), ("Theory of Computation", r"theory of computation|automata"),
+    ("Software Engineering", r"software engineering"), ("Biology", r"biology"), ("Economics", r"economics"),
+    ("Mathematics", r"mathematics|calculus|linear algebra|maths?|probability|differential equations?|functions of several variables"),
     ("Physics", r"physics|electrodynamics|quantum"), ("Chemistry", r"chemistry"),
 ]
 _HINTS = [(name, re.compile(rf"(?<![a-z0-9])(?:{pat})(?![a-z0-9])", re.I)) for name, pat in _SUBJECT_HINTS]
@@ -184,6 +232,13 @@ SUBJECT_ALIASES: dict[str, tuple[str, ...]] = {
     "Python": ("python", "python programming"),
     "Mathematics": ("mathematics", "maths", "math"),
     "Physics": ("physics",), "Chemistry": ("chemistry",),
+    "C Programming": ("c programming", "cprogramming", "c language", "c programs"),
+    "Digital Electronics": ("digital electronics", "digital systems", "digital logic", "digital design"),
+    "Electrical Engineering": ("electrical engineering", "electrical", "eee"),
+    "Optimization": ("optimization", "optimisation", "optimization techniques"),
+    "Computer Architecture": ("computer architecture", "computer organization", "coa"),
+    "Theory of Computation": ("theory of computation", "toc", "automata"),
+    "Software Engineering": ("software engineering",), "Biology": ("biology",), "Economics": ("economics",),
 }
 
 

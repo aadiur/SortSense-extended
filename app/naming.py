@@ -108,15 +108,25 @@ def clean_filename(raw: str, original_name: str) -> str:
     return f"{base}{ext}"
 
 
+_COPY_MARK = re.compile(r"(?:\s*\(\d{1,3}\)|\s+-\s+Copy)+$", re.I)
+
+
+def tidy_filename(name: str) -> str:
+    """A good name without what the browser added: 'Sales plan (3).pptx' -> 'Sales plan.pptx'."""
+    path = Path(name)
+    stem = re.sub(r"%20|\s+", " ", _COPY_MARK.sub("", path.stem)).strip()
+    return f"{stem}{path.suffix}" if stem else name
+
+
 def choose_filename(original_name: str, suggested: str, *, force: bool = False, keep: bool = False) -> str:
     """
     Apply the rename policy.
 
-    A descriptive original is left exactly as it is; a generic one takes the
+    A descriptive original only loses a copy number; a generic one takes the
     content-based suggestion. ``force``/``keep`` carry an explicit user rule.
     """
-    if keep or not (suggested or "").strip():
+    if keep:
         return original_name
-    if not force and not is_generic_filename(original_name):
-        return original_name
+    if not (suggested or "").strip() or not force and not is_generic_filename(original_name):
+        return tidy_filename(original_name) if not is_generic_filename(original_name) else original_name
     return clean_filename(suggested, original_name)

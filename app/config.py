@@ -78,6 +78,13 @@ def _theme(value: Any) -> str:
     return value if value in ("light", "dark", "system") else "dark"
 
 
+def _forget_old_limit(saved: dict[str, Any]) -> dict[str, Any]:
+    """Up to 1.2.0 files waited unless SortSense was 85% sure. A limit chosen on that scale would still hold back everything."""
+    if saved.get("format") != 2:
+        saved = {**{k: v for k, v in saved.items() if k != "confidence_threshold"}, "format": 2}
+    return saved
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(validate_assignment=False)
 
@@ -110,7 +117,7 @@ class Settings(BaseModel):
 
     # Minimum score to accept a classification result
     confidence_threshold: float = Field(
-        default_factory=lambda: _resolve_env_float(*ENV_NAMES["confidence_threshold"], 0.85))
+        default_factory=lambda: _resolve_env_float(*ENV_NAMES["confidence_threshold"], 0.35))
 
     # Default output folder for sorted files
     sorted_base_dir: Path = Field(
@@ -163,7 +170,8 @@ class Settings(BaseModel):
     def load(cls) -> "Settings":
         """Environment, then the settings file, then defaults. An invalid saved value is ignored."""
         values: dict[str, Any] = {}
-        for name, value in read_json_object(settings_file()).items():
+        saved = _forget_old_limit(read_json_object(settings_file()))
+        for name, value in saved.items():
             if name not in ENV_NAMES or value is None or _env(*ENV_NAMES[name]):
                 continue
             try:
@@ -173,7 +181,7 @@ class Settings(BaseModel):
         try:
             return cls(**values)
         except ValueError:  # an unusable environment value must not stop the app from opening
-            return cls(**{**values, "confidence_threshold": 0.85, "ollama_host": "http://localhost:11434"})
+            return cls(**{**values, "confidence_threshold": 0.35, "ollama_host": "http://localhost:11434"})
 
     @classmethod
     def _checked(cls, name: str, value: Any) -> Any:
@@ -194,7 +202,7 @@ class Settings(BaseModel):
             raise ValueError(f"Unknown setting: {', '.join(sorted(unknown))}")
         checked = {name: self._checked(name, value) for name, value in changes.items()}
         path = settings_file()
-        saved = read_json_object(path)
+        saved = _forget_old_limit(read_json_object(path))
         for name, value in checked.items():
             saved[name] = (str(value) if isinstance(value, Path)
                            else [str(v) for v in value] if isinstance(value, list) else value)

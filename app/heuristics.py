@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 
 from app.analysis_models import DocumentAnalysis
 from app.config import settings
-from app.doctypes import DocType, classify_type, normalize
+from app.courses import broad_area, exam_kind, exam_title, find_course, is_study_name
+from app.doctypes import BY_SLUG, DocType, classify_type, normalize
 from app.extraction import (
     DocumentDate,
     extract_document_date,
@@ -123,14 +124,22 @@ def deterministic_analyze_document(document: "NormalizedDocument") -> DocumentAn
 
     Confidence is earned from evidence (see ``app/doctypes.py`` and ``app/topics.py``):
     a phrase mentioned in passing stays well under the auto-move threshold, while a
-    heading corroborated by typical fields goes above it. Without readable text the
-    score is capped at 0.35 so nothing is filed on a filename alone.
+    heading corroborated by typical fields goes above it. Without readable text only the
+    filename is left to go by, and the score is capped at 0.55.
     """
     text = document.text or ""
     has_text = document.extraction_status == "ok" and len(text.strip()) >= 20
     result = classify_type(text if has_text else "", document.file_name)
     doc_type, score = result.doc_type, result.score
     evidence: list[str] = []
+    matched = result.matched
+
+    course = find_course(text) if has_text else None
+    if kind := exam_kind(text if has_text else "", document.file_name):
+        doc_type, score, matched = BY_SLUG["question_paper"], max(score if doc_type and doc_type.slug == "question_paper" else 0.0,
+                                                                  0.80 if course else 0.65), (kind.lower(),)
+    elif doc_type and doc_type.slug == "research_paper" and score < 0.50:
+        doc_type, score = None, 0.0  # 'introduction' and 'conclusion' are in half of all slides
 
     topic = classify_topic(text, document.file_name) if has_text else None
     has_topic = bool(topic and topic.subject)
@@ -140,10 +149,14 @@ def deterministic_analyze_document(document: "NormalizedDocument") -> DocumentAn
 
     subject: str | None = None
     if doc_type is None or doc_type.study:
-        if has_topic:
+        if course:
+            subject = detect_subject(course.title) or course.title
+        elif has_topic:
             subject = topic.subject
         elif doc_type:
             subject = detect_subject(f"{document.file_name} {text[:4000]}")
+        else:
+            subject = detect_subject(Path(document.file_name).stem)  # 'Computer Networks unit 2'
 
     corpus = f"{normalize(Path(document.file_name).stem)} \n{text[:4000]}"
     found = extract_document_date(text) if has_text else None
@@ -154,40 +167,48 @@ def deterministic_analyze_document(document: "NormalizedDocument") -> DocumentAn
         score += (0.05 if subject else 0.0) + (0.05 if found else 0.0)
 
     if not has_text:
-        confidence = min(0.35, score) if doc_type else 0.10
+        confidence = min(0.55, max(0.45, score)) if doc_type else 0.10
     elif doc_type is None:
         confidence = 0.15
     else:
         confidence = max(0.20, score)
-        if result.rival:
+        if result.rival and not kind:
             confidence = min(confidence, 0.80)
             evidence.append(f"Also resembles: {result.rival.label}")
 
     category = doc_type.category if doc_type else "General"
     type_slug = doc_type.slug if doc_type else "Unclassified"
-    if subject and has_topic:
+    if subject and has_topic and topic.subject == subject:
         evidence.extend(topic.reasons)
         # A clearly established type (question paper...) keeps its category; otherwise the subject decides.
         if score < _AUTO_HINT:
             category = topic.subject
             type_slug = doc_type.slug if doc_type else "Study Material"
             confidence = topic.confidence
+    if not doc_type and confidence < 0.35 and (subject or course or is_study_name(document.file_name)):
+        category, type_slug, confidence = subject or "Education", "Study Material", 0.50
+        evidence.append(f"The {'text' if course else 'name'} points to {subject or 'study material'}")
+    elif confidence < 0.35 and has_text and (area := broad_area(text)):
+        category, type_slug, confidence, words = area
+        doc_type = None
+        evidence.append("Uses words such as " + ", ".join(words[:6]))
     if doc_type:
-        evidence.append(f"Looks like {doc_type.label}: " + (", ".join(result.matched[:5]) or "heading"))
-    elif not subject and has_text:
+        evidence.append(f"Looks like {doc_type.label}: " + (", ".join(matched[:5]) or "heading"))
+    elif type_slug == "Unclassified" and has_text:
         evidence.append("No subject or document-type evidence found in the extracted text")
     if not has_text:
-        evidence.append(f"No usable text extracted (status: {document.extraction_status}); original name kept")
+        evidence.append(f"No usable text extracted (status: {document.extraction_status})")
 
     confidence = round(min(_MAX_CONFIDENCE, confidence), 2)
     organization = extract_organization(text) if has_text else None
-    studyish = doc_type.study if doc_type else bool(subject)
+    studyish = doc_type.study if doc_type else bool(subject) or type_slug == "Study Material"
+    title = exam_title(document) if has_text else None
     semester = _SEMESTER.search(corpus)
 
     return DocumentAnalysis(
         document_type=type_slug,
         category=category,
-        new_filename=(_suggest_filename(document, doc_type, subject, organization, found, result.matched)
+        new_filename=clean_filename(title, document.file_name) if title else (_suggest_filename(document, doc_type, subject, organization, found, result.matched)
                       if has_text else document.file_name),
         summary=f"[Deterministic Engine] Identified as {type_slug} ({category}) with evidence confidence {confidence:.2f}.",
         confidence=confidence,

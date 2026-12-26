@@ -306,7 +306,18 @@ class SortSenseEngine:
             ok, message = FolderBrowser.ensure_directory(self.resolver.rule_root(rule.destination.root))
             if not ok:
                 return None, message
-        return self.rules.add_rule(rule), None
+        saved = self.rules.add_rule(rule)
+        self.recheck()
+        return saved, None
+
+    def recheck(self) -> int:
+        """Look again at the files waiting for review, e.g. after a rule changed. Returns how many."""
+        if not self.running:
+            return 0
+        waiting = [p.source_path for p in self.proposals.items(PENDING)]
+        for path in waiting:
+            self.submit(path)
+        return len(waiting)
 
     def undo(self, operation_id: str) -> tuple[bool, str]:
         """Put a file back. The watcher will see it reappear, so remember to leave it alone."""

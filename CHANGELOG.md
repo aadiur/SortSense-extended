@@ -1,6 +1,11 @@
 # Changelog
 
 ## 1.2.1
+- Files are filed instead of queued. SortSense uses your closest folder, or makes one of a few broad ones (Education, Finance, Work, Personal, Medical, Travel). Only files without any clue wait in Review.
+- University exam papers are recognized and named after the course, the exam and the date.
+- Files without readable text go by their name, or to the folder that holds similar files.
+- Files already waiting are looked at again after an update, and when a rule is added.
+- Copy numbers added by the browser, such as `(3)`, are removed.
 - Updates always arrive by themselves; the update box in Preferences is gone.
 - Ubuntu: the package now installs every library its window needs. Without them SortSense opened in the browser.
 

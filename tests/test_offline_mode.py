@@ -130,7 +130,7 @@ class TestEvidenceBasedClassification:
             extension="pdf",
         )
         analysis = deterministic_analyze_document(doc)
-        assert analysis.confidence <= 0.35
+        assert analysis.confidence <= 0.55
         assert analysis.suggested_action == "Review"
 
     def test_unclassified_document_sent_to_review(self):

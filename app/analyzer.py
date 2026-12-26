@@ -33,6 +33,9 @@ logger = logging.getLogger(__name__)
 # Only looked up here; the package itself is imported on first real use (see _make_client).
 OLLAMA_INSTALLED = importlib.util.find_spec("ollama") is not None
 
+# The deterministic result is good enough not to ask the AI.
+_SURE = 0.85
+
 # Maximum number of characters of document text included in the prompt.
 # Keeps context windows manageable for large files.
 _MAX_TEXT_CHARS = 12_000
@@ -230,7 +233,7 @@ def safe_analyze_document(document: "NormalizedDocument") -> DocumentAnalysis:
     deterministic result.
     """
     analysis = deterministic_analyze_document(document)
-    if (analysis.confidence >= settings.confidence_threshold or not document.text.strip()
+    if (analysis.confidence >= _SURE or not document.text.strip()
             or not OllamaServiceManager.is_available()):
         return analysis
     try:

@@ -115,7 +115,7 @@ class TestTwelveFileScenario:
             assert prop.proposed_name != name, "should be renamed from content"
             assert prop.proposed_name.endswith(Path(name).suffix), "extension must be preserved"
             assert prop.evidence, "reasons must be shown"
-            assert prop.destination_dir == sorted_dir / subject
+            assert prop.destination_dir == sorted_dir / "Education"
 
         # Nothing moved, nothing created
         assert sorted(p.name for p in downloads.iterdir()) == before
@@ -136,8 +136,7 @@ class TestTwelveFileScenario:
         assert (ok, bad, errs) == (12, 0, [])
         assert mgr.counts()[EXECUTED] == 12
 
-        for subject in ("DBMS", "DSA", "OOPS", "Discrete Mathematics"):
-            assert len(list((sorted_dir / subject).iterdir())) == 3, subject
+        assert len(list((sorted_dir / "Education").iterdir())) == 12
         assert list(downloads.iterdir()) == []
 
         records = history.get_history()

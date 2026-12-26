@@ -15,7 +15,6 @@ from app.analyzer import safe_analyze_document
 from app.heuristics import deterministic_analyze_document
 from app.ingestion import DOCUMENT_EXTENSIONS, ingest_file
 from app.ocr import IMAGE_EXTENSIONS
-from app.config import settings
 from app.proposals import Proposal, RuleOutcome, build_proposal
 
 if TYPE_CHECKING:
@@ -29,6 +28,8 @@ SUPPORTED_EXTS = {f".{e}" for e in DOCUMENT_EXTENSIONS}
 IMAGE_EXTS = {f".{e}" for e in IMAGE_EXTENSIONS}
 # Browser/partial-download markers: never process these.
 PARTIAL_SUFFIXES = (".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload")
+
+PHOTO_SURE = 0.85  # a photo is only touched when it is clearly a document
 
 RuleHook = Callable[["NormalizedDocument", "DocumentAnalysis"], "RuleOutcome | None"]
 
@@ -98,7 +99,7 @@ def process_file(
     except Exception as exc:  # defensive: never let one file kill the worker
         logger.warning("Analysis failed for %s (%s); using deterministic", path.name, exc)
         analysis = deterministic_analyze_document(document)
-    if is_image and analysis.confidence < settings.confidence_threshold:
+    if is_image and analysis.confidence < PHOTO_SURE:
         analysis = analysis.model_copy(update={"new_filename": path.name})  # words in a photo are not its title
     outcome = None
     if rule_hook is not None:
@@ -113,6 +114,6 @@ def process_file(
     if not supported and not claimed and not recognized_image:
         return None
     proposal = build_proposal(document, analysis, base_dir=base_dir, outcome=outcome, folder_index=folder_index)
-    if is_image and not claimed and (proposal.needs_review or analysis.confidence < settings.confidence_threshold):
+    if is_image and not claimed and (proposal.needs_review or analysis.confidence < PHOTO_SURE):
         return None
     return proposal

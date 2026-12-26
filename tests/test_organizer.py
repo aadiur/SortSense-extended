@@ -124,17 +124,17 @@ class TestActionLogic:
         assert decision.requires_review is False
 
     def test_confidence_exactly_at_threshold_gives_organize(self):
-        decision = decide(_make_analysis(confidence=0.85), _valid_result(0.85))
+        decision = decide(_make_analysis(confidence=0.35), _valid_result(0.35))
         assert decision.action == "organize"
         assert decision.requires_review is False
 
     def test_low_confidence_gives_review(self):
-        decision = decide(_make_analysis(confidence=0.50), _valid_result(0.50))
+        decision = decide(_make_analysis(confidence=0.20), _valid_result(0.20))
         assert decision.action == "review"
         assert decision.requires_review is True
 
     def test_confidence_just_below_threshold_gives_review(self):
-        decision = decide(_make_analysis(confidence=0.849), _valid_result(0.849))
+        decision = decide(_make_analysis(confidence=0.349), _valid_result(0.349))
         assert decision.action == "review"
         assert decision.requires_review is True
 
@@ -159,7 +159,7 @@ class TestActionLogic:
         assert "Invoice" in decision.reason
 
     def test_reason_mentions_threshold_on_low_confidence(self):
-        decision = decide(_make_analysis(confidence=0.40), _valid_result(0.40))
+        decision = decide(_make_analysis(confidence=0.30), _valid_result(0.30))
         assert "threshold" in decision.reason.lower()
 
     def test_reason_mentions_validation_on_failure(self):

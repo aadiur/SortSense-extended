@@ -77,7 +77,7 @@ class TestOfficeFiles:
         engine = make()
         proposal = engine.process(docx(tmp_path / "Downloads" / "DOC-WA0012.docx", BILL), wait=False)
         assert proposal.status == EXECUTED
-        assert proposal.executed_path == tmp_path / "Sorted" / "Utilities" / "Electricity_Bill_September_2026.docx"
+        assert proposal.executed_path == tmp_path / "Sorted" / "Finance" / "Electricity_Bill_September_2026.docx"
 
     def test_word_title_header_and_tables(self, tmp_path):
         doc = ingest_file(docx(tmp_path / "a.docx", "Body", title="Garden Plan", header="ACME Labs"))
@@ -184,7 +184,7 @@ class TestSavedSettings:
     def test_damaged_file_and_bad_values_fall_back(self):
         settings_file().write_text('{"confidence_threshold": 9, "ocr": false, "unknown": 1}', encoding="utf-8")
         loaded = Settings.load()
-        assert (loaded.confidence_threshold, loaded.ocr) == (0.85, False)
+        assert (loaded.confidence_threshold, loaded.ocr) == (0.35, False)
         settings_file().write_text("{ broken", encoding="utf-8")
         assert Settings.load().ocr is True
         assert settings_file().with_name("settings.json.corrupt").exists()
@@ -196,7 +196,7 @@ class TestSavedSettings:
         settings.save(sorted_base_dir=str(tmp_path / "Elsewhere"), watch_dirs=[str(new_downloads)])
         engine.apply_settings()
         (new_downloads / "DOC-WA1.txt").write_text(BILL, encoding="utf-8")
-        assert wait_for((tmp_path / "Elsewhere" / "Utilities" / "Electricity_Bill_September_2026.txt").exists)
+        assert wait_for((tmp_path / "Elsewhere" / "Finance" / "Electricity_Bill_September_2026.txt").exists)
 
 
 class TestMemoryBetweenRuns:
@@ -217,7 +217,7 @@ class TestMemoryBetweenRuns:
 
         second = make()
         second.start()
-        assert wait_for((tmp_path / "Sorted" / "Utilities" / "Electricity_Bill_September_2026.txt").exists)
+        assert wait_for((tmp_path / "Sorted" / "Finance" / "Electricity_Bill_September_2026.txt").exists)
         assert wait_for(lambda: [p.original_name for p in second.proposals.items(PENDING)] == ["x1.txt"])
         time.sleep(0.5)
         assert (downloads / "old1.txt").exists()  # was there before SortSense: only on request

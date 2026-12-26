@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from app.config import settings
+from app.courses import broad_folder, exam_title, folder_for_kind
+from app.doctypes import BY_SLUG, CATEGORY_ALIASES
 from app.intent.path_validator import PathValidator
 from app.naming import choose_filename, clean_filename, clean_folder_name
 
@@ -80,12 +82,12 @@ def build_proposal(
     folder_index: "FolderIndex | None" = None,
 ) -> Proposal:
     """
-    Turn an analysis into a Proposal. Never invents a category.
+    Turn an analysis into a Proposal.
 
-    Destination, in order: the user's rule, an existing folder that fits, then
-    ``<base>/<category>``. With none of those the destination is left to the user.
-    An explicit rule that matched on facts is followed whatever the classifier's
-    confidence; everything else must reach the threshold or wait for review.
+    Destination, in order: the user's rule, an existing folder that fits, one of a few broad
+    folders, a folder that holds files with such a name, a folder for this kind of file. Only
+    when none of those is left does the file wait for the user: every move can be undone, and a
+    queue with everything in it helps nobody.
     """
     from app.validation import validate_analysis
 
@@ -106,12 +108,12 @@ def build_proposal(
         analysis.category.strip().lower() in {"", "general"}
         or analysis.document_type == "Unclassified"
         or analysis.confidence < 0.35
-        or document.extraction_status != "ok"
     )
     if document.extraction_status not in ("ok", "unsupported"):
-        warnings.append(f"Could not read content ({document.extraction_status}); original name kept.")
+        warnings.append(f"Could not read content ({document.extraction_status}).")
 
-    name = choose_filename(source.name, analysis.new_filename if document.extraction_status == "ok" else "")
+    name = choose_filename(source.name, analysis.new_filename if document.extraction_status == "ok" else "",
+                           force=bool(exam_title(document)))
     category = "Unclassified" if unknown else clean_folder_name(analysis.category, "Unsorted")
     destination: Path | None = None
     needs_review = False
@@ -126,21 +128,30 @@ def build_proposal(
     if ruled and outcome.destination is not None:
         destination = Path(outcome.destination)
         category = analysis.category if not unknown else outcome.rule.rule_name
-        needs_review = needs_review or not outcome.certain
+        needs_review = needs_review or not (outcome.certain or confidence >= thr)
     else:
         match = folder_index.match(document, analysis) if folder_index else None
         if match and match.ambiguous:
-            needs_review = True
             warnings.append("Several folders fit equally well: "
                             + ", ".join(str(p) for p in (match.path, *match.alternatives)))
         if match:
             destination, confidence = match.path, match.confidence
             category = match.path.name if unknown else category
             evidence.append(match.reason)
-        elif unknown:
-            warnings.append("Not confident enough to suggest a category - choose a destination yourself.")
+        elif not unknown:
+            known = BY_SLUG.get(analysis.document_type)
+            study = known.study if known else bool(analysis.subject) or analysis.document_type == "Study Material"
+            destination = _broad_destination(base, broad_folder(analysis.category, study), folder_index)
+        elif folder_index and (similar := folder_index.similar(source.name)):
+            destination, confidence = similar, max(confidence, 0.50)
+            evidence.append(f"Folder '{similar.name}' holds a file with a similar name")
+        elif kind := folder_for_kind(source):
+            destination, confidence = _broad_destination(base, kind, folder_index), max(confidence, 0.40)
+            evidence.append(f"Nothing says what it is about, so it goes with your {kind.lower()}")
         else:
-            destination = base / category
+            warnings.append("Nothing in this file says where it belongs - choose a destination yourself.")
+        if destination is not None and unknown:
+            category = destination.name
         needs_review = needs_review or destination is None or confidence < thr
         if confidence < thr:
             warnings.append(f"Confidence {confidence:.2f} is below the review threshold {thr:.2f}.")
@@ -151,6 +162,15 @@ def build_proposal(
     if destination is not None and (destination / name).exists():
         proposal.warnings.append("A file with this name already exists there; a numbered copy will be created.")
     return proposal
+
+
+def _broad_destination(base: Path, name: str, folder_index: "FolderIndex | None") -> Path:
+    """A folder the user already has for this, by any of its usual names, or a new one."""
+    folder = clean_folder_name(name, "Unsorted")
+    for alias in (folder, *CATEGORY_ALIASES.get(folder, ())) if folder_index else ():
+        if existing := folder_index.find_by_name(alias):
+            return existing
+    return base / folder
 
 
 class ProposalManager:

@@ -80,7 +80,7 @@ a8f31c92.pdf (invoice)             →  Finance/ACME_Labs_Tax_Invoice_INV-9842_M
 The key differentiators are:
 
 - **Deterministic first** — the same document always gives the same result, instantly, on any machine. Optional Gemma 4 is consulted only when that result is unsure.
-- **Confidence guardrails** — files below the configurable confidence threshold go to a Review Queue instead of being silently misplaced.
+- **Confidence guardrails** — files go to your closest folder or one of a few broad ones, and every move can be undone. Only files without a clue wait in the Review Queue; raise the limit in Preferences to be asked more often.
 - **Validated output** — whichever engine produced the suggestion, a Python layer blocks path-traversal characters, wrong extensions, and empty responses before any filesystem operation.
 - **Smart existing-folder reuse** — scans the output directory for a matching subfolder before creating a new one, preventing fragmentation.
 
@@ -174,7 +174,7 @@ flowchart LR
 
 - **Threading model** — the watcher fires events on a background thread; each file's pipeline runs on its own daemon thread; the screens ask the local API for changes, so nothing in the engine waits for the window.
 - **Pydantic v2 for all data models** — `DocumentAnalysis`, `ValidationResult`, `OrganizationRule`, `OrganizationPlan`, and `OperationRecord` are frozen Pydantic models, making invalid states unrepresentable.
-- **Confidence threshold** — configurable via `SORTSENSE_CONFIDENCE_THRESHOLD` (or legacy `FILEMIND_CONFIDENCE_THRESHOLD`) env var (default `0.85`). Files below threshold are flagged for human review rather than silently misrouted.
+- **Confidence threshold** — configurable via `SORTSENSE_CONFIDENCE_THRESHOLD` (or legacy `FILEMIND_CONFIDENCE_THRESHOLD`) env var (default `0.35`). Files below it wait for review.
 - **Collision-safe moves** — destination files are never overwritten; the router appends `_1`, `_2` … suffixes automatically.
 - **Local JSON persistence** — rules and operation audit logs use atomic writes with `.tmp` swapping for crash resilience with zero server or database overhead.
 
@@ -344,7 +344,7 @@ The demo covers: launching the app, dropping a test PDF into the watched directo
 - **[Outfit](https://github.com/Outfitio/Outfit-Fonts) and [Hepta Slab](https://github.com/mjlagattuta/Hepta-Slab) (OFL 1.1):** Fonts, included in the app.
 - **[`pydantic`](https://github.com/pydantic/pydantic) (MIT):** Data validation — used for all structured data models across the pipeline.
 - **[`ollama-python`](https://github.com/ollama/ollama-python) (MIT):** Optional Python client for the local Ollama daemon (`requirements-ai.txt`).
-- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 481 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
+- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 495 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
 
 ## Setup and Usage
 
@@ -445,7 +445,7 @@ python -m app.main --serve            # the same, plus the REST API on http://12
 
 ### Running the Test Suite
 
-The SortSense automated test suite contains **481 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package, nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
+The SortSense automated test suite contains **495 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package, nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
 
 ```bash
 # Run the entire test suite

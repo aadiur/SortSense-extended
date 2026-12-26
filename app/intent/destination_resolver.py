@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Sequence
 
 from app.config import settings
 from app.intent.models import OrganizationMode, OrganizationRule
+from app.courses import exam_title
 from app.doctypes import BY_SLUG
 from app.extraction import MONTHS
 from app.folder_index import fold_name
@@ -258,7 +259,8 @@ class DestinationResolver:
             return self._from_pattern(matched_rule.rename_pattern, document, analysis)
         if document.extraction_status not in ("ok", "empty"):
             return original
-        return choose_filename(original, analysis.new_filename, force=bool(matched_rule and matched_rule.rename))
+        return choose_filename(original, analysis.new_filename, 
+                               force=bool(matched_rule and matched_rule.rename or exam_title(document)))
 
     def _from_pattern(self, pattern: str, document: "NormalizedDocument", analysis: "DocumentAnalysis") -> str:
         """Fill {fields}. Unknown or missing ones are left out rather than guessed."""
