@@ -1,13 +1,16 @@
 name: Release Downloads
 
-# Pushing a tag such as v1.1.0 builds SortSense-Setup.exe and SortSense.deb and attaches them to
-# a DRAFT release: test the files, then publish it. "Run workflow" and pushes to the branch below
-# only build them: they are under "Artifacts" on the page of the run.
+# Every push to the branches below builds and tests SortSense-Setup.exe and SortSense.deb. When the
+# version in app/__init__.py has no release yet, they are put in a DRAFT release. Nobody receives it until
+# a person publishes it; then installed copies update themselves (app/updates.py). Without a new
+# version number the files are only built: they are under "Artifacts" on the page of the run.
 on:
   push:
-    tags: ["v*"]
     branches: [offline-core-engine]
   workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
 
 permissions:
   contents: read
@@ -51,6 +54,22 @@ jobs:
           $app = Start-Process "$env:LOCALAPPDATA\Programs\SortSense\SortSense.exe" -ArgumentList '--smoke-test' -PassThru
           if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'The installed app did not finish' }
           if ($app.ExitCode -ne 0) { throw "The installed app failed with exit code $($app.ExitCode)" }
+      - name: Update it while it is open, as the app itself does
+        shell: pwsh
+        run: |
+          $exe = "$env:LOCALAPPDATA\Programs\SortSense\SortSense.exe"
+          $old = Start-Process $exe -PassThru
+          Start-Sleep 12
+          if ($old.HasExited) { throw 'The app did not stay open' }
+          $setup = Start-Process dist\SortSense-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/RELAUNCH=1' -PassThru
+          Start-Sleep 2
+          if (-not $old.HasExited) { $old.CloseMainWindow() | Out-Null }
+          if (-not $setup.WaitForExit(90000)) { throw 'The update did not finish' }
+          if ($setup.ExitCode -ne 0) { throw "The update failed with exit code $($setup.ExitCode)" }
+          Start-Sleep 10
+          $new = Get-Process SortSense -ErrorAction SilentlyContinue | Where-Object Id -ne $old.Id
+          if (-not $old.HasExited -or -not $new) { throw 'The app did not open again after the update' }
+          $new | Stop-Process
       - uses: actions/upload-artifact@v4
         with:
           name: windows-picture
@@ -86,25 +105,38 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push'
     needs: [windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check that the tag matches the app
+      - name: Is this a new version?
+        id: version
         run: |
           version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' app/__init__.py)
-          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME, but the app is version $version"; exit 1; }
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Unusable version '$version'"; exit 1; }
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name')
+          grep -qxF "v$version" <<< "$published" && echo "new=false" >> "$GITHUB_OUTPUT" || echo "new=true" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
+        if: steps.version.outputs.new == 'true'
         with:
           path: files
           pattern: "{windows,linux}"
           merge-multiple: true
-      - name: Create the draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Prepare the draft release
+        if: steps.version.outputs.new == 'true'
         run: |
           cd files && sha256sum SortSense-Setup.exe SortSense.deb > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "SortSense $GITHUB_REF_NAME" --generate-notes ./*
+          tag="${{ steps.version.outputs.tag }}"
+          # A draft left by an earlier push gets the newest files
+          if gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft) | .tag_name' | grep -qxF "$tag"; then
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber ./*
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SortSense $tag" --generate-notes ./*
+          fi

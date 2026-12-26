@@ -56,7 +56,7 @@ Every move is logged and can be undone with one click. All processing stays on t
 - **Intent-Driven Natural Language Engine** — express complex organization rules in plain English (e.g., *"Move all examination question papers from this academic year into Examination Papers"*).
 - **Three Organization Modes** — Mode A (AI-Directed), Mode B (Manual Destination), and Mode C (Hybrid - Default).
 - **Reads what you download** — PDF, Word, PowerPoint, Excel, text and Markdown, plus scanned PDFs and photos of documents (English, recognized on your computer).
-- **100% offline & private** — works with no AI installed; zero telemetry, zero cloud uploads.
+- **100% offline & private** — works with no AI installed; zero telemetry, zero cloud uploads. An installed copy only asks GitHub whether there is a new version, which you can turn off.
 - **Live folder discovery** — create a folder such as `Electricity Bills` and matching files start going there, with no restart.
 - **Pre-Execution Organization Preview** — full inspection of routing plans, confidence scores, detected academic years, and warnings with per-file approve/reject/edit controls before any files move.
 - **Deterministic Safe File Execution** — path-traversal & symlink escape guards, collision-safe automatic suffixing, and no silent overwrites.
@@ -166,6 +166,7 @@ flowchart LR
 | Safe Executor & Undo | `app/intent/executor.py` | Collision-safe file movements, operation logging, and 1-click rollback |
 | Window | `app/desktop.py` | Opens the window, serves the screens to it, and keeps every other program out |
 | Screens | `app/web/` | Dashboard, Review, Rules, History, Preferences, and the opening animation |
+| Updates | `app/updates.py` | Finds, verifies and installs new releases |
 | Dashboard figures | `app/overview.py` | The last seven days, worked out from the history |
 | Config | `app/config.py` | Pydantic `Settings` singleton; all values overridable via env vars |
 
@@ -343,7 +344,7 @@ The demo covers: launching the app, dropping a test PDF into the watched directo
 - **[Outfit](https://github.com/Outfitio/Outfit-Fonts) and [Hepta Slab](https://github.com/mjlagattuta/Hepta-Slab) (OFL 1.1):** Fonts, included in the app.
 - **[`pydantic`](https://github.com/pydantic/pydantic) (MIT):** Data validation — used for all structured data models across the pipeline.
 - **[`ollama-python`](https://github.com/ollama/ollama-python) (MIT):** Optional Python client for the local Ollama daemon (`requirements-ai.txt`).
-- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 460 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
+- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 479 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
 
 ## Setup and Usage
 
@@ -383,6 +384,7 @@ All settings have sensible defaults and can be configured via environment variab
 | Optional AI | `SORTSENSE_ENABLE_AI` | — | `false` |
 | File certain matches automatically | `SORTSENSE_AUTO_ORGANIZE` | — | `true` |
 | Folders searched for existing destinations | `SORTSENSE_FOLDER_ROOTS` | — | sorted folder, Documents, Desktop |
+| Install new versions automatically | `SORTSENSE_AUTO_UPDATE` | — | `true` |
 | Read scans and photos | `SORTSENSE_OCR` | — | `true` |
 | Theme (`light`, `dark` or `system`) | `SORTSENSE_THEME` | — | `dark` |
 | Settings file | `SORTSENSE_SETTINGS_FILE` | — | `~/.sortsense/settings.json` |
@@ -438,12 +440,12 @@ python -m app.main --serve            # the same, plus the REST API on http://12
 4. The **Dashboard** updates by itself.
 5. Files SortSense is unsure about appear in **Review**. Pick a folder and choose **File it**, or **Leave it there**.
 6. Open **Rules** to say what you want in plain language. When two rules fit the same file SortSense asks you; drag the rules into order and the higher one wins.
-7. Use **Preferences** to change the watched folders, the sorted folder, the theme, and what happens automatically. Choices are kept for the next launch.
+7. Use **Preferences** to change the watched folders and what happens automatically. The switch beside the logo changes between dark and light. Choices are kept for the next launch.
 8. The review queue is also kept, and files that arrive while SortSense is closed are handled when it next starts. Files that were already there before you first ran SortSense are only touched when you ask.
 
 ### Running the Test Suite
 
-The SortSense automated test suite contains **460 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package, nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
+The SortSense automated test suite contains **479 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package, nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
 
 ```bash
 # Run the entire test suite
@@ -476,15 +478,20 @@ pytest -v
 | Windows 10/11, 64-bit | `SortSense-Setup.exe` | Run it; no administrator rights needed. If Windows says it does not recognize the app, choose **More info → Run anyway**: the installer is not code-signed yet. |
 | Ubuntu 22.04 or newer, 64-bit | `SortSense.deb` | Open it with the app installer, or run `sudo apt install ./SortSense.deb` |
 
-Neither needs Python or an internet connection after the download.
+Neither needs Python, and sorting never needs an internet connection.
+
+#### Automatic updates
+An installed SortSense looks for a new release on GitHub when it opens and every six hours after that. It downloads the release in the background and checks it against the SHA-256 that GitHub reports. On Windows it is installed when SortSense closes, or at once with **Restart now**. On Ubuntu the system asks for your password first. The request contains nothing about you or your files; turn it off in **Preferences**.
 
 #### Publishing a new version
 1. Change `__version__` in `app/__init__.py` and update `CHANGELOG.md`.
-2. Push a tag with the same version, for example `git tag v1.1.0 && git push origin v1.1.0`.
-3. GitHub builds and tests both files and attaches them to a **draft** release (`.github/workflows/release.yml`). Try them, then publish the draft.
+2. Push to `offline-core-engine`. GitHub builds and tests both installers, and puts them in a **draft** release if every test passes (`.github/workflows/release.yml`).
+3. Open the draft under **Releases** on GitHub, try the files, and click **Publish release**. Installed copies then update themselves.
 
-The file names never change, so these links always give the latest published version:
-`https://github.com/<owner>/<repository>/releases/latest/download/SortSense-Setup.exe` and `.../SortSense.deb`.
+A push without a new version number creates no release. If the project moves to another repository or branch, change `REPOSITORY` in `app/updates.py` and the branch in the workflow **before** the last release from the old place, so that installed copies follow.
+
+The file names never change, so these links always give the latest version:
+[Windows](https://github.com/aadiur/sortsense-extended/releases/latest/download/SortSense-Setup.exe) and [Ubuntu](https://github.com/aadiur/sortsense-extended/releases/latest/download/SortSense.deb).
 
 #### Data Preservation on Uninstall
 Uninstalling, through Windows Settings or `sudo apt remove sortsense`, removes the app and its shortcuts while **guaranteeing** that `.sortsense` in your user folder (your personal rules, operation history, and settings) remains untouched.

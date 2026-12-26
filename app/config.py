@@ -37,6 +37,7 @@ def settings_file() -> Path:
 # What the app may save, and the environment variables that take precedence.
 ENV_NAMES: dict[str, tuple[str, ...]] = {
     "theme": ("SORTSENSE_THEME",),
+    "auto_update": ("SORTSENSE_AUTO_UPDATE",),
     "enable_ai": ("SORTSENSE_ENABLE_AI",),
     "auto_organize": ("SORTSENSE_AUTO_ORGANIZE",),
     "ocr": ("SORTSENSE_OCR",),
@@ -83,6 +84,9 @@ class Settings(BaseModel):
 
     # Appearance of the desktop app: "light", "dark" or "system"
     theme: str = Field(default_factory=lambda: _theme(_env("SORTSENSE_THEME")))
+
+    # Installed copies look for new versions on GitHub and install them. See app/updates.py.
+    auto_update: bool = Field(default_factory=lambda: _resolve_env_bool("SORTSENSE_AUTO_UPDATE", True))
 
     # Optional local AI (Ollama/Gemma). Off by default: nothing AI-related is imported,
     # contacted or shown as missing unless the user turns this on.

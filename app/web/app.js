@@ -73,22 +73,65 @@ function toast(text, label, act) {
   setTimeout(tick, label ? 7000 : 5000);
 }
 
-/* ---- gliding tab ---- */
-function glide(box) {
-  const on = $('[aria-current],[aria-pressed=true]', box), g = $('.glide', box);
+/* ---- gliding tab: like a drop, it reaches the new place before it lets go of the old one ---- */
+const places = {};
+function glide(box, still) {
+  const on = $('[aria-current],[aria-pressed=true]', box), g = $('.glide', box), key = box.id || S.page;
   if (!on || !g) return;
-  g.style.width = on.offsetWidth + 'px'; g.style.height = on.offsetHeight + 'px'; g.style.transform = `translate(${on.offsetLeft}px,${on.offsetTop}px)`;
+  const to = {x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight}, was = places[key];
+  if (was && !still && was.x === to.x && was.y === to.y && was.w === to.w) return put(g, to);
+  places[key] = to; put(g, to); g.getAnimations().forEach(a => a.cancel());
+  if (!was || still || calm) return;
+  const x = Math.min(was.x, to.x), y = Math.min(was.y, to.y), across = was.y === to.y, mid = {x, y, w: Math.max(was.x + was.w, to.x + to.w) - x, h: Math.max(was.y + was.h, to.y + to.h) - y};
+  const thin = across ? {...mid, y: y + 5, h: mid.h - 10} : {...mid, x: x + 12, w: mid.w - 24}, over = across ? {...to, y: to.y - 2, h: to.h + 4, x: to.x + 3, w: to.w - 6} : {...to, x: to.x - 4, w: to.w + 8, y: to.y + 3, h: to.h - 6};
+  g.animate([{...box4(was), easing: 'cubic-bezier(.5,0,.6,1)'}, {...box4(thin), offset: .34, easing: 'cubic-bezier(.2,.7,.3,1)'}, {...box4(over), offset: .7, easing: 'ease-out'}, box4(to)], 560);
 }
-function glideFrom(old) { const g = $('.seg .glide'), now = g.style.cssText; g.style.cssText = old + ';transition:none'; g.offsetWidth; g.style.cssText = now; }
+const box4 = b => ({transform: `translate(${b.x}px,${b.y}px)`, width: b.w + 'px', height: b.h + 'px'});
+const put = (g, b) => Object.assign(g.style, box4(b));
 const NAV = ['Dashboard', 'Review', 'Rules', 'History', 'Preferences'], nav = $('#nav');
 nav.insertAdjacentHTML('beforeend', NAV.map(n => `<button data-go="${n}">${n}</button>`).join(''));
 async function go(page) {
+  $('#main').style.setProperty('--from', NAV.indexOf(page) < NAV.indexOf(S.page) ? -1 : 1);
   S.page = page; $('#main').scrollTop = 0;
-  const i = NAV.indexOf(page);
-  $$('#flow i').forEach((b, k) => b.style.transform = `translate(${[0, -46, -20, -60, -34][i] * (k % 2 ? -.7 : 1)}%,${[0, 26, 48, 12, 38][i] * (k === 1 ? -1 : 1)}%)`);
+  const i = NAV.indexOf(page); flow.i = i; ripple();
   draw(true); $('#main').focus({preventScroll: true});
 }
 nav.onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset.go); };
+
+/* ---- the light behind the glass follows the page and leans towards the pointer; it rests when you do ---- */
+const flow = {i: 0, x: 0, y: 0, at: [], raf: 0};
+const goal = k => [[0, -46, -20, -60, -34][flow.i] * (k % 2 ? -.7 : 1) + flow.x * [16, -11, 8][k], [0, 26, 48, 12, 38][flow.i] * (k === 1 ? -1 : 1) + flow.y * [13, 9, -12][k]];
+function ripple() {
+  if (flow.raf) return;
+  const step = () => {
+    let moving = false;
+    $$('#flow i').forEach((b, k) => { const g = goal(k), a = flow.at[k] ??= calm ? g : [0, 0], pull = calm ? 1 : [.05, .035, .06][k]; for (const d of [0, 1]) { a[d] += (g[d] - a[d]) * pull; if (Math.abs(g[d] - a[d]) > .05) moving = true; } b.style.transform = `translate(${a[0].toFixed(2)}%,${a[1].toFixed(2)}%)`; });
+    flow.raf = moving ? requestAnimationFrame(step) : 0;
+  };
+  flow.raf = requestAnimationFrame(step);
+}
+let lit = null;
+addEventListener('pointermove', e => {
+  if (calm || e.pointerType === 'touch') return;
+  flow.x = e.clientX / innerWidth - .5; flow.y = e.clientY / innerHeight - .5; ripple();
+  const c = e.target.closest?.('.panel,.hero,.band,.trick');
+  if (lit && lit !== c) lit.style.setProperty('--lit', 0);
+  lit = c;
+  if (c) { const b = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - b.left + 'px'); c.style.setProperty('--my', e.clientY - b.top + 'px'); c.style.setProperty('--lit', 55); }
+}, {passive: true});
+/* a number runs to its new value; a row that leaves closes the gap behind it */
+const counted = {};
+function count(e) {
+  const key = e.dataset.n, to = +e.textContent, from = counted[key] ?? 0; counted[key] = to;
+  if (calm || from === to) return;
+  const t0 = performance.now(), step = t => { const k = Math.min(1, (t - t0) / 700); e.textContent = Math.round(from + (to - from) * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(step); };
+  step(t0);
+}
+async function leave(e) {
+  if (!e || calm) return;
+  e.classList.add('leave');
+  await e.animate([{height: e.offsetHeight + 'px', opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateX(36px) scale(.96)', height: e.offsetHeight + 'px', offset: .45}, {height: 0, minHeight: 0, paddingBlock: 0, opacity: 0, transform: 'translateX(36px) scale(.96)'}], {duration: 460, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards'}).finished;
+}
 
 /* ---- see-through page, opening from where you clicked ---- */
 const sheet = $('#sheet');
@@ -175,7 +218,7 @@ const pages = {
   Dashboard() {
     const o = D.overview, w = D.review.length, all = o.automatic + o.by_user, share = all ? o.automatic / all : 0, C = 2 * Math.PI * 52;
     return `<div class="dash">
-<section><h1>Dashboard</h1><div class="stats"><button data-open="filed"><span>Filed this week</span><div class="num">${o.filed}</div></button><button data-go="Review"><span>Need you</span><div class="num">${w}</div></button><button data-open="undone"><span>Undone</span><div class="num">${o.undone}</div></button></div></section>
+<section><h1>Dashboard</h1><div class="stats"><button data-open="filed"><span>Filed this week</span><div class="num" data-n="filed">${o.filed}</div></button><button data-go="Review"><span>Need you</span><div class="num" data-n="need">${w}</div></button><button data-open="undone"><span>Undone</span><div class="num" data-n="undone">${o.undone}</div></button></div></section>
 <section class="hero"><div><h2>Sorted without asking you</h2><small>${o.untouched ? `${plural(o.untouched, 'older file')} in ${esc(watched())}` : 'Nothing new to sort'}</small><br><button class="btn go" id="sort" ${o.untouched ? '' : 'disabled'}><i></i><span>${o.untouched ? 'Sort them now' : 'All sorted'}</span></button></div>
 <svg class="ring" viewBox="0 0 140 140" role="img" aria-label="${all ? `${pct(share)}% sorted without asking` : 'No files sorted this week'}"><circle cx="70" cy="70" r="63" fill="none" stroke="var(--soft)" stroke-width="5" stroke-dasharray="1 5.6" opacity=".55"/><circle cx="70" cy="70" r="52" fill="none" stroke="var(--line)" stroke-width="13"/>${share ? `<circle class="arc" cx="70" cy="70" r="52" fill="none" stroke="var(--acc)" stroke-width="13" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - share)}" transform="rotate(-90 70 70)"/>` : ''}<text x="70" y="79">${all ? pct(share) + '%' : '–'}</text></svg></section>
 <section><div class="head"><h2>Activity</h2><small>Files a day, last 7 days</small></div><div style="position:relative"><svg id="chart" role="img" aria-label="Files sorted each day: ${o.days.map(d => d.count).join(', ')}"></svg><div id="tip"></div></div></section>
@@ -192,7 +235,7 @@ const pages = {
   Rules() {
     return `<div class="top"><div><h1>Rules</h1><p class="soft">Say what you want in your own words. If two rules fit one file, SortSense asks you. Drag them into order and the higher one wins.</p></div><button class="btn" id="plan">Preview on my files</button></div>
 <form class="add" style="--i:1"><input class="in" id="rule" placeholder="Put electricity bills in Utilities by year" aria-label="New rule" autocomplete="off" maxlength="2000"><button class="btn go"><span>Add rule</span></button></form><p class="note" id="note" role="status"></p>
-<ol class="panel" id="rules" style="--i:2">${D.rules.map(r => `<li class="item ${r.enabled ? '' : 'off'}" data-id="${esc(r.id)}"><button class="grip" data-k="grip-${esc(r.id)}" aria-label="Move ${esc(r.rule_name)}. Use the arrow keys.">${GRIP}</button><div><b>${esc(r.raw_instruction || r.rule_name)}</b><br><small>${esc(describe(r))}</small></div><div class="r"><button class="sw" role="switch" aria-checked="${r.enabled}" aria-label="Use this rule"></button><button class="btn hold"><span>Hold to delete</span></button></div></li>`).join('') || '<li class="empty">No rules yet. SortSense goes by your folders and what each file says.</li>'}</ol>`;
+<ol class="panel" id="rules" style="--i:2">${D.rules.map(r => `<li class="item ${r.enabled ? '' : 'off'}" data-id="${esc(r.id)}"><button class="grip" data-k="grip-${esc(r.id)}" aria-label="Move ${esc(r.rule_name)}. Use the arrow keys.">${GRIP}</button><div><b>${esc(r.raw_instruction || r.rule_name)}</b><br><small>${esc(describe(r))}</small></div><div class="r">${r.enabled ? '' : '<button class="btn" data-on>Turn on</button>'}<button class="btn del" aria-label="Delete ${esc(r.rule_name)}"><i></i><span>Delete</span></button></div></li>`).join('') || '<li class="empty">No rules yet. SortSense goes by your folders and what each file says.</li>'}</ol>`;
   },
   History() {
     return `<div class="top"><div><h1>History</h1><p class="soft">Every move can be taken back.</p></div><div class="tools"><input class="in find" id="find" type="search" placeholder="Find a file" aria-label="Find a file" value="${esc(S.find)}" autocomplete="off"><div class="seg"><i class="glide"></i>${['All', 'Filed', 'Undone'].map(f => `<button data-f="${f}" aria-pressed="${f === S.filter}">${f}</button>`).join('')}</div></div></div><div id="log" style="--i:1">${log()}</div>`;
@@ -200,10 +243,9 @@ const pages = {
   Preferences() {
     const s = D.settings, o = (k, t, d) => `<div class="item"><div><b>${t}</b><br><small>${d}</small></div><button class="sw" role="switch" data-opt="${k}" aria-checked="${s[k]}" aria-label="${t}"></button></div>`, env = Object.keys(s.set_by_environment).length;
     return `<div class="top"><div><h1>Preferences</h1><p class="soft">Changes are saved as you make them.${env ? ' Some are set by this computer\'s environment and return at the next start.' : ''}</p></div></div><div class="set" style="--i:1"><div style="display:grid;gap:22px"><section class="panel"><h2>Sorting</h2>${o('auto_organize', 'File on its own', 'When off, every file waits for you.')}${o('ocr', 'Read scans and photos', 'Finds the text inside pictures.')}<label><span>Ask me below <b id="lim">${pct(s.confidence_threshold)}%</b> sure</span><input type="range" id="limit" min="50" max="99" value="${pct(s.confidence_threshold)}"></label></section>
-<section class="panel"><h2>Appearance</h2><div class="seg"><i class="glide"></i>${[['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']].map(([k, t]) => `<button data-theme-pick="${k}" aria-pressed="${k === s.theme}">${t}</button>`).join('')}</div></section></div>
+<section class="panel" id="updates">${updates()}</section></div>
 <div style="display:grid;gap:22px"><section class="panel"><h2>Watched folders</h2>${s.watch_dirs.map(d => `<div class="folder"><span>${esc(d)}</span>${s.watch_dirs.length > 1 ? `<button class="x" data-drop="${esc(d)}" aria-label="Stop watching ${esc(d)}">${X}</button>` : ''}</div>`).join('')}<button class="btn" id="addWatch">Add a folder</button></section>
-<section class="panel"><h2>When no folder fits</h2><div class="folder"><span>${esc(s.sorted_base_dir)}</span></div><button class="btn" id="setSorted">Choose another</button></section>
-<section class="panel"><h2>Local AI</h2>${o('enable_ai', 'Ask a local AI when unsure', 'Optional. SortSense works fully without it.')}${s.enable_ai ? `<p id="ai" class="soft" role="status">Checking…</p><form id="aiForm"><label>Model<input class="in" id="model" value="${esc(s.gemma_model)}" autocomplete="off"></label><label>Ollama address<input class="in" id="host" value="${esc(s.ollama_host)}" autocomplete="off"></label><button class="btn">Save</button></form>` : ''}</section></div></div><p class="note" style="--i:2">SortSense ${esc(D.app.version)}</p>`;
+<section class="panel"><h2>Local AI</h2>${o('enable_ai', 'Ask a local AI when unsure', 'Optional. SortSense works fully without it.')}${s.enable_ai ? `<p id="ai" class="soft" role="status">Checking…</p><form id="aiForm"><label>Model<input class="in" id="model" value="${esc(s.gemma_model)}" autocomplete="off"></label><label>Ollama address<input class="in" id="host" value="${esc(s.ollama_host)}" autocomplete="off"></label><button class="btn">Save</button></form>` : ''}</section></div></div>`;
   }};
 function log() {
   const q = S.find.trim().toLowerCase(), l = D.history.filter(h => (S.filter === 'All' || (S.filter === 'Undone' ? h.status === 'undone' : h.status === 'success')) && (!q || [h.original_path, h.destination_path, h.rule_name].some(t => String(t || '').toLowerCase().includes(q))));
@@ -239,7 +281,7 @@ function dashboard() {
   $('[data-open=undone]').onclick = () => openList('Undone moves', D.history.filter(h => h.status === 'undone'), 'When you undo a move, SortSense leaves that file alone. It will be listed here.');
   $$('[data-folder]').forEach(b => b.onclick = () => openList(base(b.dataset.folder), D.history.filter(h => h.status === 'success' && parent(h.destination_path) === b.dataset.folder)));
   $$('[data-rev]').forEach(b => b.onclick = () => { front = +b.dataset.rev; lead(); go('Review'); });
-  chart(); magnet($('#sort'));
+  $$('[data-n]').forEach(count); chart(); magnet($('#sort'));
 }
 let front = null;   // the card the user asked for stays on top until it is dealt with
 function lead() { const i = D.review.findIndex(r => r.id === front); if (i > 0) D.review.unshift(...D.review.splice(i, 1)); }
@@ -256,7 +298,7 @@ function chart() {
   point(at);
   s.onpointermove = s.onpointerdown = e => { const i = clamp(Math.round((e.clientX - s.getBoundingClientRect().left - L - 8) / ((w - L - 22) / 6)), 0, 6); if (i !== at) point(i); };
 }
-const ro = new ResizeObserver(() => { if (!D.status) return; glide(nav); $$('.seg').forEach(glide); if (S.page === 'Dashboard') chart(); });
+const ro = new ResizeObserver(() => { if (!D.status) return; glide(nav, true); $$('.seg').forEach(b => glide(b, true)); if (S.page === 'Dashboard') chart(); });
 ro.observe($('#main'));
 
 /* ---- review cards: they lean with the speed of your hand ---- */
@@ -293,7 +335,7 @@ function review(m) {
   top.onpointerup = top.onpointercancel = e => { if (!on) return; on = S.held = false; cancelAnimationFrame(raf); top.classList.remove('drag'); const dx = lx - sx; if (e.type === 'pointerup' && (Math.abs(dx) > 130 || Math.abs(v) > .8 && Math.abs(dx) > 40)) send(Math.sign(dx), v); else top.style.transform = ''; };
 }
 
-/* ---- rules: drag to order, hold to delete ---- */
+/* ---- rules: drag to order; Delete becomes a progress bar ---- */
 function rules() {
   const list = $('#rules');
   $('#plan').onclick = openPlan;
@@ -308,13 +350,23 @@ function rules() {
   const reorder = async (r, to) => { const ids = D.rules.map(x => x.id), from = ids.indexOf(r.id); if (to < 0 || to >= ids.length || to === from) return draw(); ids.splice(to, 0, ...ids.splice(from, 1)); const done = await attempt(() => api('PUT', 'rules/order', {ids})); if (done) D.rules = done; await attempt(() => refresh()); };
   $$('.item[data-id]', list).forEach(li => {
     const r = D.rules.find(x => x.id === li.dataset.id);
-    $('.sw', li).onclick = async e => { const b = e.currentTarget, on = !r.enabled; const done = await attempt(() => api('PATCH', 'rules/' + r.id, {enabled: on})); if (!done) return; r.enabled = on; b.setAttribute('aria-checked', on); li.classList.toggle('off', !on); };
-    const h = $('.hold', li); let raf, t0;
-    const stop = () => { cancelAnimationFrame(raf); if (t0) S.held = false; t0 = 0; h.style.setProperty('--w', '0%'); $('span', h).textContent = 'Hold to delete'; };
-    const gone = async () => { stop(); if (await attempt(() => api('DELETE', 'rules/' + r.id)) === undefined) return; await refresh(); toast('Rule deleted', 'Undo', async () => { await attempt(() => post(`rules/${r.id}/restore`)); await refresh(); }); };
-    const start = () => { if (t0) return; S.held = true; t0 = performance.now(); $('span', h).textContent = 'Keep holding'; const step = n => { const p = (n - t0) / 900; h.style.setProperty('--w', clamp(p * 100, 0, 100) + '%'); if (p < 1) raf = requestAnimationFrame(step); else gone(); }; raf = requestAnimationFrame(step); };
-    h.onpointerdown = e => { if (!e.button) start(); }; h.onpointerup = h.onpointerleave = h.onpointercancel = h.onblur = stop;
-    h.onkeydown = e => { if (/^( |Enter)$/.test(e.key)) { e.preventDefault(); if (!e.repeat) start(); } }; h.onkeyup = stop; h.oncontextmenu = e => e.preventDefault();
+    if (!r.enabled) $('[data-on]', li).onclick = async () => { await attempt(() => api('PATCH', 'rules/' + r.id, {enabled: true})); await refresh(); };   // rules switched off in an earlier version
+    const b = $('.del', li), TIME = 1300; let timer = 0;
+    const label = t => $('span', b).innerHTML = t;
+    const keep = () => { clearTimeout(timer); timer = 0; S.held = false; b.classList.remove('busy'); label('Delete'); };
+    b.onclick = () => {
+      if (b.classList.contains('done')) return;
+      if (timer) return keep();
+      S.held = true; b.style.setProperty('--time', TIME + 'ms'); b.classList.add('busy'); label('Keep it');
+      timer = setTimeout(async () => {
+        b.disabled = true;   // too late to keep it
+        const gone = await attempt(() => api('DELETE', 'rules/' + r.id));
+        if (gone === undefined) { b.disabled = false; return keep(); }
+        b.classList.remove('busy'); b.classList.add('done'); label(ico('M5 12.5l4.5 4.5L19 7.5'));
+        await wait(420); await leave(li); S.held = false; await refresh();
+        toast('Rule deleted', 'Undo', async () => { await attempt(() => post(`rules/${r.id}/restore`)); await refresh(); });
+      }, TIME);
+    };
     const g = $('.grip', li);
     g.onkeydown = e => { const step = {ArrowUp: -1, ArrowDown: 1}[e.key]; if (step) { e.preventDefault(); reorder(r, D.rules.indexOf(r) + step); } };
     g.onpointerdown = e => {
@@ -328,28 +380,58 @@ function rules() {
   });
 }
 function history_(m) {
-  const bind = () => { bindMoves(m); $$('[data-undo]', m).forEach(b => b.onclick = () => { b.disabled = true; undo([byId(b.dataset.undo)]); }); if ($('#more')) $('#more').onclick = () => { S.shown += 200; again(); }; }, again = () => { $('#log').innerHTML = log(); bind(); };
+  const bind = () => { bindMoves(m); $$('[data-undo]', m).forEach(b => b.onclick = async () => { b.disabled = true; if (S.filter === 'Filed') await leave(b.closest('.item')); undo([byId(b.dataset.undo)]); }); if ($('#more')) $('#more').onclick = () => { S.shown += 200; again(); }; }, again = () => { $('#log').innerHTML = log(); bind(); };
   glide($('.seg')); bind();
   $('#find').oninput = e => { S.find = e.target.value; S.shown = 100; again(); };
-  $$('[data-f]').forEach(b => b.onclick = () => { const old = $('.seg .glide').style.cssText; S.filter = b.dataset.f; S.shown = 100; draw(); glideFrom(old); });
+  $$('[data-f]').forEach(b => b.onclick = () => { S.filter = b.dataset.f; S.shown = 100; draw(); });
 }
 const AI = {gemma_active: 'Ready. It helps when SortSense is unsure.', model_missing: 'Ollama is running, but this model is not installed. SortSense carries on without it.', ollama_unavailable: 'Ollama is not running. SortSense carries on without it.', request_failed: 'The last request failed. SortSense carries on without it.', not_included: 'This copy of SortSense was built without AI support. It carries on without it.'};
 async function change(values, quiet) { const s = await attempt(() => api('PATCH', 'settings', values)); await attempt(() => refresh()); if (s && !quiet) toast('Saved'); return s; }
+const bindOptions = r => $$('[data-opt]', r).forEach(b => b.onclick = async () => { const k = b.dataset.opt, on = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', on); await wait(420); await change({[k]: on}, true); });
 function prefs() {
   const s = D.settings;
-  $$('[data-opt]').forEach(b => b.onclick = async () => { const k = b.dataset.opt, on = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', on); await wait(420); await change({[k]: on}, true); });
+  bindOptions($('#main'));
   $('#limit').oninput = e => $('#lim').textContent = e.target.value + '%';
   $('#limit').onchange = e => change({confidence_threshold: e.target.value / 100}, true);
-  glide($('.seg'));
-  $$('[data-theme-pick]').forEach(b => b.onclick = async () => { const old = $('.seg .glide').style.cssText; theme(b.dataset.themePick); await change({theme: b.dataset.themePick}, true); glideFrom(old); theme(D.settings.theme); });
   $$('[data-drop]').forEach(b => b.onclick = () => change({watch_dirs: s.watch_dirs.filter(d => d !== b.dataset.drop)}));
   $('#addWatch').onclick = async () => { const p = await chooseFolder(s.watch_dirs[0]); if (p) change({watch_dirs: [...s.watch_dirs, p]}); };
-  $('#setSorted').onclick = async () => { const p = await chooseFolder(s.sorted_base_dir); if (p) change({sorted_base_dir: p}); };
+  bindUpdates(); lookForUpdate();
   if ($('#ai')) { get('ai').then(r => { if ($('#ai')) $('#ai').textContent = AI[r.state] || ''; }).catch(() => {}); $('#aiForm').onsubmit = e => { e.preventDefault(); change({gemma_model: $('#model').value, ollama_host: $('#host').value}); }; }
 }
-const night = matchMedia('(prefers-color-scheme:dark)');
-function theme(t) { document.documentElement.dataset.theme = t === 'system' ? (night.matches ? 'dark' : 'light') : t; }
+
+/* ---- new versions ---- */
+let told = null;
+function updates() {
+  const u = D.update || {}, v = esc(u.version || ''), ready = u.state === 'ready';
+  const text = !u.installed ? 'This copy runs from its source code. Get the newest with <b>git pull</b>.' : ready ? `Version ${v} is ready.${!u.needs_password && D.settings.auto_update ? ' It is installed when you close SortSense.' : ''}` : u.state === 'downloading' ? `Downloading version ${v}…` : u.state === 'checking' ? 'Looking for a new version…' : u.state === 'failed' ? 'Could not check right now. SortSense tries again later.' : u.checked_at ? 'You have the newest version.' : 'Not checked yet.';
+  return `<h2>Version ${esc(D.app.version)}</h2>${u.installed ? `<div class="item"><div><b>Update by itself</b><br><small>Gets new versions from GitHub. Nothing about you or your files is sent.</small></div><button class="sw" role="switch" data-opt="auto_update" aria-checked="${D.settings.auto_update}" aria-label="Update by itself"></button></div>` : ''}<p class="soft" style="padding-top:12px" role="status">${text}</p>${!u.installed ? '' : ready ? `<button class="btn go" id="updateNow"><span>${u.needs_password ? 'Install and restart' : 'Restart now'}</span></button>` : '<button class="btn" id="updateCheck">Check now</button>'}`;
+}
+const updateNow = () => attempt(() => post('app/update/install'));
+function bindUpdates() {
+  if ($('#updateNow')) $('#updateNow').onclick = updateNow;
+  if ($('#updateCheck')) $('#updateCheck').onclick = async () => { await attempt(() => post('app/update/check')); lookForUpdate(); };
+}
+let looking;
+async function lookForUpdate() {
+  clearTimeout(looking);
+  const u = await get('app/update').catch(() => null), before = JSON.stringify(D.update);
+  if (u) D.update = u;
+  if (u && JSON.stringify(u) !== before && $('#updates') && !$('#updates').contains(document.activeElement?.closest('[data-opt]'))) { $('#updates').innerHTML = updates(); bindUpdates(); bindOptions($('#updates')); }
+  if (u?.state === 'ready' && told !== u.version) { told = u.version; toast(`SortSense ${u.version} is ready`, u.needs_password ? 'Install' : 'Restart now', updateNow); }
+  if (u?.installed) looking = setTimeout(lookForUpdate, /checking|downloading/.test(u.state) ? 1500 : 60000);
+}
+
+/* ---- dark and light: the new one spreads from the switch ---- */
+const night = matchMedia('(prefers-color-scheme:dark)'), html = document.documentElement;
+function theme(t) { html.dataset.theme = t === 'system' ? (night.matches ? 'dark' : 'light') : t; }
 night.addEventListener('change', () => D.settings && theme(D.settings.theme));
+$('#look').onclick = e => {
+  const next = html.dataset.theme === 'dark' ? 'light' : 'dark', b = e.currentTarget.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+  D.settings.theme = next; attempt(() => api('PATCH', 'settings', {theme: next}));
+  if (!document.startViewTransition || calm) return theme(next);
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)), place = `at ${x}px ${y}px`;
+  document.startViewTransition(() => theme(next)).ready.then(() => html.animate({clipPath: [`circle(0 ${place})`, `circle(${radius}px ${place})`]}, {duration: 480, easing: 'cubic-bezier(.76,0,.24,1)', pseudoElement: '::view-transition-new(root)'}), () => {});
+};
 $('#watching').onclick = async e => { const b = e.currentTarget, on = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', on); await attempt(() => post(on ? 'watch/start' : 'watch/stop')); await wait(300); await attempt(() => refresh()); };
 
 /* ---- magnetic button ---- */
@@ -421,6 +503,6 @@ $('#main').onscroll = e => { if (e.target.scrollLeft) e.target.scrollLeft = 0; }
 $('#main').tabIndex = -1; $('#main').style.outline = 'none';
 (async () => {
   D.app = await get('app/state'); await load(); remember(); theme(D.settings.theme); await document.fonts.ready;
-  draw(true); play(D.app.first_run); post('app/ready').catch(() => {}); setTimeout(poll, 1500);
+  draw(true); play(D.app.first_run); post('app/ready').catch(() => {}); setTimeout(poll, 1500); lookForUpdate();
 })().catch(() => { intro.style.display = 'none'; $('#main').innerHTML = '<h1>SortSense could not start</h1><p style="margin-top:14px">Close this window and open it again. If this keeps happening, the reason is in the file sortsense.log in the .sortsense folder of your user folder.</p>'; });
 }

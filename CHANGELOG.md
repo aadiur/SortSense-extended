@@ -1,6 +1,17 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.2.0
+
+### Added
+- Installed copies update themselves from GitHub releases. This can be turned off in Preferences.
+- A switch for dark and light beside the logo; the new theme spreads from it.
+
+### Changed
+- Deleting a rule is one button that turns into its own progress bar. Press it again to keep the rule.
+- More fluid motion: tabs stretch and settle, pages pour in, and the glass follows the pointer.
+- Rules no longer have an on/off switch, and Preferences no longer shows the folder for files that fit nowhere else (`Documents/Sorted` unless you chose another).
+
+## 1.1.0
 
 ### Added
 - Works completely without AI. Gemma is optional and off by default.

@@ -83,6 +83,7 @@ Engine = Depends(get_engine)
 class SettingsChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     theme: str | None = Field(default=None, pattern="^(light|dark|system)$")
+    auto_update: bool | None = None
     enable_ai: bool | None = None
     auto_organize: bool | None = None
     ocr: bool | None = None
@@ -124,7 +125,7 @@ def _proposal(p: Proposal) -> dict:
 
 def _settings() -> dict:
     return {
-        "theme": settings.theme, "enable_ai": settings.enable_ai, "auto_organize": settings.auto_organize, "ocr": settings.ocr,
+        "theme": settings.theme, "auto_update": settings.auto_update, "enable_ai": settings.enable_ai, "auto_organize": settings.auto_organize, "ocr": settings.ocr,
         "ollama_host": settings.ollama_host, "gemma_model": settings.gemma_model,
         "confidence_threshold": settings.confidence_threshold, "sorted_base_dir": str(settings.sorted_base_dir),
         "watch_dirs": sorted(str(d) for d in settings.watched_dirs),
@@ -205,7 +206,7 @@ async def change_settings(change: SettingsChange, engine: SortSenseEngine = Engi
 
     def apply() -> None:
         settings.save(**values)
-        if set(values) - {"theme"}:  # looks need no new watcher
+        if set(values) - {"theme", "auto_update"}:  # looks need no new watcher
             engine.apply_settings()
 
     try:

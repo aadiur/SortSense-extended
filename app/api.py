@@ -213,4 +213,13 @@ def analyze(file: UploadFile = File(...)) -> JSONResponse:
 
 
 # The screens. Last, so that it never hides an endpoint.
-app.mount("/", StaticFiles(directory=get_resource_path("app/web"), html=True), name="web")
+class Screens(StaticFiles):
+    """Always checked for a newer copy, so an update never shows yesterday's screens."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/", Screens(directory=get_resource_path("app/web"), html=True), name="web")

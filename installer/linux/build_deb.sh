@@ -28,7 +28,7 @@ Version: $version
 Architecture: amd64
 Maintainer: SortSense Team <https://github.com/Minnolter12/SortSense/issues>
 Installed-Size: $(du -sk --exclude=DEBIAN "$root" | cut -f1)
-Depends: libc6 (>= ${glibc:?could not determine the C library version}), libx11-6, libfontconfig1, libnss3, libegl1, libgl1, libdbus-1-3, libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-xinerama0, libxcomposite1, libxdamage1, libxrandr2, libxtst6, libxkbfile1, libasound2 | libasound2t64, xdg-utils
+Depends: libc6 (>= ${glibc:?could not determine the C library version}), libx11-6, libfontconfig1, libnss3, libegl1, libgl1, libdbus-1-3, libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-xinerama0, libxcomposite1, libxdamage1, libxrandr2, libxtst6, libxkbfile1, libasound2 | libasound2t64, xdg-utils, ca-certificates, pkexec | policykit-1
 Section: utils
 Priority: optional
 Homepage: https://github.com/Minnolter12/SortSense

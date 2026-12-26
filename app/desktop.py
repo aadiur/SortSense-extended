@@ -28,10 +28,11 @@ from starlette.responses import PlainTextResponse, RedirectResponse, Response
 
 from app import __version__
 from app.config import settings
-from app.instance import acquire
+from app.instance import acquire, release
 from app.logs import setup_logging
 from app.resources import get_resource_path
 from app.storage import read_json_object, write_json
+from app.updates import Updater
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +129,34 @@ def choose_folder(request: Request, start: str = "") -> dict:
         folder = folder.parent
     chosen = window.create_file_dialog(webview.FileDialog.FOLDER, directory=str(folder))
     return {"path": str(Path(chosen[0])) if chosen else None}
+
+
+def _updater(request: Request) -> Updater:
+    return getattr(request.app.state, "updater", None) or Updater(installed=False)
+
+
+@router.get("/update")
+def update_status(request: Request) -> dict:
+    return _updater(request).status()
+
+
+@router.post("/update/check")
+def check_for_update(request: Request) -> dict:
+    updater = _updater(request)
+    if not updater.installed:
+        raise HTTPException(409, "This copy runs from its source code. Update it with git pull.")
+    updater.check_soon()
+    return updater.status()
+
+
+@router.post("/update/install", status_code=204)
+def install_update(request: Request) -> None:
+    """Close, install the version that is ready, and open again."""
+    updater, window = _updater(request), getattr(request.app.state, "window", None)
+    if updater.state != "ready" or window is None:
+        raise HTTPException(409, "There is no update to install.")
+    updater.restart = True
+    threading.Timer(0.4, window.destroy).start()  # after this answer has been sent
 
 
 class Moved(BaseModel):
@@ -269,10 +298,12 @@ def run() -> int:
     from app.engine import SortSenseEngine
     engine = SortSenseEngine()
     server = Server(engine)
+    updater = server.app.state.updater = Updater()
     try:
         engine.start()
         server.start()
         _save_session(server)
+        updater.start()
         try:
             open_window(server)
         except Exception:
@@ -282,4 +313,7 @@ def run() -> int:
         _session_file().unlink(missing_ok=True)
         engine.stop(timeout=1.0)
         server.stop()
+        server.app.state.updater = None
+    release()  # the updated copy may start before this one is gone
+    updater.finish()
     return 0

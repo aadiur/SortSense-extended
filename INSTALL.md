@@ -19,7 +19,7 @@
 
 1. SortSense opens with a short animation. On the first launch it leads to a welcome page; click **Get started**.
 2. Go to **Preferences** → set your watched folders (default: `Downloads`).
-3. Set the folder for files that fit nowhere else (default: `Documents\Sorted`). Changes are saved as you make them.
+3. Files that fit none of your folders go to `Documents\Sorted`. Changes are saved as you make them.
 4. Drop or save a file in the watched folder. Recognized documents are renamed and filed within a few seconds; unclear ones appear in **Review**.
 
 The Windows app draws its window with Microsoft Edge WebView2, which is part of Windows 11 and of up-to-date Windows 10. If it is missing, SortSense opens in your browser instead; [install WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) to get the window.
@@ -81,7 +81,8 @@ For each test machine, verify:
 - [ ] Undo restores the file to its original path with its original name
 - [ ] **Leave it there** leaves the file untouched
 - [ ] A Word file, a scanned PDF and a photo of a bill are each renamed and filed
-- [ ] Change the sorted folder in Preferences, restart → the choice is kept
+- [ ] Add a watched folder in Preferences, restart → the choice is kept
+- [ ] When a newer version is published, a message says it is ready, and closing SortSense installs it
 - [ ] Leave a file in Review, restart → it is still there
 - [ ] Uninstall → `~\.sortsense\` survives → Reinstall → rules/history intact
 - [ ] Switch to light mode, restart → the choice is kept

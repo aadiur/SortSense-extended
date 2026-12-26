@@ -33,6 +33,7 @@ PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
+RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
@@ -52,6 +53,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; An update started by SortSense itself opens it again when the user chose to restart
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: OpenAgain
 
 [UninstallDelete]
 ; Clean up any logs or transient caches created inside the installation directory itself
@@ -60,3 +63,32 @@ Type: filesandordirs; Name: "{app}\__pycache__"
 ; NOTE ON DATA PRESERVATION:
 ; User configuration, rules, operation history, and state stored in %USERPROFILE%\.sortsense
 ; are intentionally NOT listed here and are preserved across uninstallation and reinstallation.
+
+[Code]
+function OpenAgain: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+{ SortSense starts its update just before it closes: wait until its program file is free }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Tries: Integer;
+  Program_: String;
+  Handle: TFileStream;
+begin
+  Result := '';
+  Program_ := ExpandConstant('{app}\{#MyAppExeName}');
+  if not WizardSilent or not FileExists(Program_) then
+    Exit;
+  for Tries := 1 to 120 do
+  begin
+    try
+      Handle := TFileStream.Create(Program_, fmOpenReadWrite or fmShareExclusive);
+      Handle.Free;
+      Exit;
+    except
+      Sleep(250);
+    end;
+  end;
+end;
