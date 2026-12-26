@@ -16,6 +16,25 @@ permissions:
   contents: read
 
 jobs:
+  # Double-clicking preview.bat on a computer that has only Python must end on a working page
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - shell: pwsh
+        run: |
+          Start-Process cmd -ArgumentList '/c','preview.bat' -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          foreach ($i in 1..100) {
+            Start-Sleep 4
+            try { $page = Invoke-WebRequest http://127.0.0.1:8765/mix/ -UseBasicParsing; break } catch { }
+          }
+          Get-Content out.txt, err.txt | Select-Object -Last 30
+          if (-not $page -or $page.Content -notmatch 'mix.css') { throw 'The preview did not open' }
+
   windows:
     runs-on: windows-latest
     steps:

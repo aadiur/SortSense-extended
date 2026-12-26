@@ -45,3 +45,13 @@ dialog{border-radius:14px;padding:22px 24px}.x{width:32px;height:32px;border-rad
 main[data-page=Review]{height:100%;min-height:0}main[data-page=Review]>*{flex:none}main[data-page=Review]>.desk{flex:1 1 0;grid-template-rows:minmax(0,1fr)}
 .hero .btn:disabled{display:none}
 .line{grid-template-columns:minmax(0,1fr) 170px 140px}.line small,#watching{white-space:nowrap}#watching{font-size:12.5px;padding-inline:4px}#watchtext{overflow:hidden;text-overflow:ellipsis}
+/* a narrow window: the menu goes on top and the page scrolls as one */
+@media(max-width:860px){
+#win{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}aside{padding:10px 14px;gap:8px;border-right:0;border-bottom:1px solid var(--line)}#watching{display:none}
+nav{display:flex;justify-content:flex-start;gap:2px;margin:0;overflow-x:auto}nav button{flex:0 1 auto;padding:0 clamp(6px,2vw,14px);gap:6px;font-size:clamp(12.5px,2.6vw,15px)}
+main{padding:20px 16px 90px}.top{flex-wrap:wrap;gap:12px}.top .tools{flex-wrap:wrap}
+main[data-page=Review]{display:block;overflow:hidden auto}.desk{display:flex;flex-direction:column}#queue{max-height:38vh}.side{align-self:stretch;max-height:none;overflow:visible}
+.form{grid-template-columns:minmax(0,1fr)}.form>*{padding:10px 0;border:0}.form>:nth-child(n+3):nth-child(odd){border-top:1px solid var(--line);margin-top:10px;padding-top:18px}
+.time{width:96px}.act{width:56px}#hello{padding:32px 24px 80px}}
+@media(max-width:560px){.time{display:none}.mid{width:30%}.line{grid-template-columns:minmax(0,1fr) auto}.line small{display:none}.add{grid-template-columns:minmax(0,1fr)}.find{width:100%}.stats{gap:12px}#rules .item{grid-template-columns:22px minmax(0,1fr) auto}#rules .item .r{grid-column:auto}}
+@media(max-width:560px){.top .tools,.tools{flex:1 1 100%}.find{flex:1 1 140px;width:auto}}
