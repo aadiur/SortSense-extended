@@ -269,7 +269,7 @@ function draw(enter) {
   if (keep) $(keep)?.focus({preventScroll: true});
   $$('button', nav).forEach(b => { b.toggleAttribute('aria-current', b.dataset.go === S.page); b.innerHTML = b.dataset.go + (b.dataset.go === 'Review' && D.review.length ? ` <b>${D.review.length}</b>` : ''); });
   glide(nav);
-  $('#watching').setAttribute('aria-checked', D.status.running); $('#watchtext').textContent = D.status.running ? `Watching ${watched()}` : 'Paused';
+  const w = $('#watching'); w.classList.toggle('off', !D.status.running); w.title = D.status.running ? 'Pause' : 'Resume'; $('#watchtext').textContent = D.status.running ? `Watching ${watched()}` : 'Paused';
   $$('[data-go]', m).forEach(b => b.onclick = () => go(b.dataset.go)); bindMoves(m);
   ({Dashboard: dashboard, Review: review, Rules: rules, History: history_, Preferences: prefs})[S.page](m);
 }
@@ -416,7 +416,7 @@ $('#look').onclick = e => {
   const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)), place = `at ${x}px ${y}px`;
   document.startViewTransition(() => theme(next)).ready.then(() => html.animate({clipPath: [`circle(0 ${place})`, `circle(${radius}px ${place})`]}, {duration: 480, easing: 'cubic-bezier(.76,0,.24,1)', pseudoElement: '::view-transition-new(root)'}), () => {});
 };
-$('#watching').onclick = async e => { const b = e.currentTarget, on = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', on); await attempt(() => post(on ? 'watch/start' : 'watch/stop')); await wait(300); await attempt(() => refresh()); };
+$('#watching').onclick = async e => { const on = !e.currentTarget.classList.toggle('off'); await attempt(() => post(on ? 'watch/start' : 'watch/stop')); await wait(300); await attempt(() => refresh()); };
 
 /* ---- magnetic button ---- */
 function magnet(b) {

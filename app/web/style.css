@@ -36,7 +36,11 @@ nav button[aria-current],.seg [aria-pressed=true]{color:var(--onpill)}
 nav button b{display:inline-grid;place-items:center;min-width:21px;height:21px;margin-left:7px;border-radius:11px;background:var(--acc);color:var(--onacc);font-size:13px;font-weight:600}
 [aria-current] b{background:var(--onpill);color:var(--pill)}
 .glide{position:absolute;left:0;top:0;border-radius:22px;background:var(--pill)}
-.watch{display:grid;justify-items:center;gap:8px;text-align:center}
+/* the pause sign folds into a play sign */
+.watch{display:flex;align-items:center;justify-content:center;gap:11px;padding:6px;border-radius:12px;text-align:left}.watch small{transition:color .2s}.watch:hover small{color:var(--ink)}
+.watch i{flex:none;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:4px;background:var(--glass);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);transition:gap .35s var(--spring),background .25s,color .25s,scale .35s var(--spring)}.watch:hover i{background:var(--pill);color:var(--onpill)}.watch:active i{scale:.92}
+.watch i::before,.watch i::after{content:"";width:4px;height:13px;background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,0 100%);transition:clip-path .35s var(--out),width .35s var(--out)}
+.watch.off i{gap:0}.watch.off i::after{margin-left:-1px}.watch.off i::before,.watch.off i::after{width:6px}.watch.off i::before{clip-path:polygon(0 0,100% 25%,100% 75%,0 100%)}.watch.off i::after{clip-path:polygon(0 21%,100% 50%,100% 50%,0 79%)}
 main{overflow:hidden auto;padding:clamp(22px,3vw,40px) clamp(18px,3.4vw,48px) 34px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 main>*{animation:pour .75s var(--spring) both;animation-delay:calc(var(--i,0)*60ms)}
 /* a page pours in from the side its tab is on */

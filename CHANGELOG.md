@@ -6,6 +6,7 @@
 - Files without readable text go by their name, or to the folder that holds similar files.
 - Files already waiting are looked at again after an update, and when a rule is added.
 - Copy numbers added by the browser, such as `(3)`, are removed.
+- The switch under the menu is now a small pause button.
 - Updates always arrive by themselves; the update box in Preferences is gone.
 - Ubuntu 24.04: SortSense no longer crashes at the start with current graphics drivers.
 - Ubuntu: the package now installs every library its window needs. Without them SortSense opened in the browser.
