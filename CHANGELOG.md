@@ -10,10 +10,13 @@
 - Settings are saved, including the sorted folder and whether files move automatically.
 - The review queue survives a restart, and files that arrive while SortSense is closed are handled at the next start.
 - Local REST API for a new frontend (`python -m app.main --serve`).
+- Search across the file lists (Ctrl+F), sorting in the review queue, and a filter in the activity log.
+- The chosen theme (light, dark or as in Windows) is kept for the next launch.
+- The history records how sure SortSense was about each move.
 - Diagnostic log in `~/.sortsense/sortsense.log`.
 
 ### Changed
-- New look for the whole app, light by default, with a matching dark mode.
+- New design for all screens, light by default, with a matching dark mode. All of it can be used with the keyboard, and it adapts to small windows and display scaling.
 - History shows local time and groups moves by day.
 - Recognized files are filed automatically. Turn this off in Settings to approve every file yourself.
 - Rules that match on facts are followed without asking. Conflicting rules go to review.
