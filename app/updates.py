@@ -4,7 +4,7 @@ Keeps an installed copy of SortSense up to date.
 The newest published release on GitHub is looked up, downloaded in the background and checked
 against the SHA-256 that GitHub reports for it. On Windows it is installed when SortSense closes;
 on Ubuntu installing needs a password, so it waits until the user asks. The request carries
-nothing about the user or their files, and the user can turn it off.
+nothing about the user or their files. SORTSENSE_AUTO_UPDATE=false turns it off.
 """
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ class Updater:
         self.restart = False
         self._file: Path | None = None
         self._digest = ""
-        self._stop, self._wake = threading.Event(), threading.Event()
+        self._stop = threading.Event()
         self._busy = threading.Lock()
 
     def start(self) -> None:
@@ -78,22 +78,14 @@ class Updater:
             threading.Thread(target=self._run, daemon=True, name="sortsense-updates").start()
 
     def _run(self) -> None:
-        self._wake.wait(FIRST_CHECK)
+        self._stop.wait(FIRST_CHECK)
         while not self._stop.is_set():
-            asked = self._wake.is_set()
-            self._wake.clear()
-            if asked or settings.auto_update:
+            if settings.auto_update:
                 self.check()
-            self._wake.wait(EVERY)
-
-    def check_soon(self) -> None:
-        if self.state not in ("checking", "downloading", "ready"):
-            self.state = "checking"
-        self._wake.set()
+            self._stop.wait(EVERY)
 
     def stop(self) -> None:
         self._stop.set()
-        self._wake.set()
 
     def status(self) -> dict:
         return {"installed": self.installed, "state": self.state, "version": self.version,

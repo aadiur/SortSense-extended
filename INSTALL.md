@@ -95,7 +95,7 @@ For each test machine, verify:
 
 Please include:
 - Windows version (`winver`)
-- SortSense version (the bottom of the Preferences page)
+- SortSense version (Windows: Settings → Apps → Installed apps; Ubuntu: `sortsense --version`)
 - Whether Ollama is installed and which model
 - Steps to reproduce
 - Screenshot of the problem, and `sortsense.log` if you can share it

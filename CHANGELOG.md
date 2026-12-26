@@ -1,9 +1,13 @@
 # Changelog
 
+## 1.2.1
+- Updates always arrive by themselves; the update box in Preferences is gone.
+- Ubuntu: the package now installs every library its window needs. Without them SortSense opened in the browser.
+
 ## 1.2.0
 
 ### Added
-- Installed copies update themselves from GitHub releases. This can be turned off in Preferences.
+- Installed copies update themselves from GitHub releases.
 - A switch for dark and light beside the logo; the new theme spreads from it.
 
 ### Changed

@@ -242,8 +242,7 @@ const pages = {
   },
   Preferences() {
     const s = D.settings, o = (k, t, d) => `<div class="item"><div><b>${t}</b><br><small>${d}</small></div><button class="sw" role="switch" data-opt="${k}" aria-checked="${s[k]}" aria-label="${t}"></button></div>`, env = Object.keys(s.set_by_environment).length;
-    return `<div class="top"><div><h1>Preferences</h1><p class="soft">Changes are saved as you make them.${env ? ' Some are set by this computer\'s environment and return at the next start.' : ''}</p></div></div><div class="set" style="--i:1"><div style="display:grid;gap:22px"><section class="panel"><h2>Sorting</h2>${o('auto_organize', 'File on its own', 'When off, every file waits for you.')}${o('ocr', 'Read scans and photos', 'Finds the text inside pictures.')}<label><span>Ask me below <b id="lim">${pct(s.confidence_threshold)}%</b> sure</span><input type="range" id="limit" min="50" max="99" value="${pct(s.confidence_threshold)}"></label></section>
-<section class="panel" id="updates">${updates()}</section></div>
+    return `<div class="top"><div><h1>Preferences</h1><p class="soft">Changes are saved as you make them.${env ? ' Some are set by this computer\'s environment and return at the next start.' : ''}</p></div></div><div class="set" style="--i:1"><div style="display:grid;gap:22px"><section class="panel"><h2>Sorting</h2>${o('auto_organize', 'File on its own', 'When off, every file waits for you.')}${o('ocr', 'Read scans and photos', 'Finds the text inside pictures.')}<label><span>Ask me below <b id="lim">${pct(s.confidence_threshold)}%</b> sure</span><input type="range" id="limit" min="50" max="99" value="${pct(s.confidence_threshold)}"></label></section></div>
 <div style="display:grid;gap:22px"><section class="panel"><h2>Watched folders</h2>${s.watch_dirs.map(d => `<div class="folder"><span>${esc(d)}</span>${s.watch_dirs.length > 1 ? `<button class="x" data-drop="${esc(d)}" aria-label="Stop watching ${esc(d)}">${X}</button>` : ''}</div>`).join('')}<button class="btn" id="addWatch">Add a folder</button></section>
 <section class="panel"><h2>Local AI</h2>${o('enable_ai', 'Ask a local AI when unsure', 'Optional. SortSense works fully without it.')}${s.enable_ai ? `<p id="ai" class="soft" role="status">Checking…</p><form id="aiForm"><label>Model<input class="in" id="model" value="${esc(s.gemma_model)}" autocomplete="off"></label><label>Ollama address<input class="in" id="host" value="${esc(s.ollama_host)}" autocomplete="off"></label><button class="btn">Save</button></form>` : ''}</section></div></div>`;
   }};
@@ -395,30 +394,15 @@ function prefs() {
   $('#limit').onchange = e => change({confidence_threshold: e.target.value / 100}, true);
   $$('[data-drop]').forEach(b => b.onclick = () => change({watch_dirs: s.watch_dirs.filter(d => d !== b.dataset.drop)}));
   $('#addWatch').onclick = async () => { const p = await chooseFolder(s.watch_dirs[0]); if (p) change({watch_dirs: [...s.watch_dirs, p]}); };
-  bindUpdates(); lookForUpdate();
   if ($('#ai')) { get('ai').then(r => { if ($('#ai')) $('#ai').textContent = AI[r.state] || ''; }).catch(() => {}); $('#aiForm').onsubmit = e => { e.preventDefault(); change({gemma_model: $('#model').value, ollama_host: $('#host').value}); }; }
 }
 
-/* ---- new versions ---- */
+/* ---- new versions arrive by themselves; the user only hears that one is ready ---- */
 let told = null;
-function updates() {
-  const u = D.update || {}, v = esc(u.version || ''), ready = u.state === 'ready';
-  const text = !u.installed ? 'This copy runs from its source code. Get the newest with <b>git pull</b>.' : ready ? `Version ${v} is ready.${!u.needs_password && D.settings.auto_update ? ' It is installed when you close SortSense.' : ''}` : u.state === 'downloading' ? `Downloading version ${v}…` : u.state === 'checking' ? 'Looking for a new version…' : u.state === 'failed' ? 'Could not check right now. SortSense tries again later.' : u.checked_at ? 'You have the newest version.' : 'Not checked yet.';
-  return `<h2>Version ${esc(D.app.version)}</h2>${u.installed ? `<div class="item"><div><b>Update by itself</b><br><small>Gets new versions from GitHub. Nothing about you or your files is sent.</small></div><button class="sw" role="switch" data-opt="auto_update" aria-checked="${D.settings.auto_update}" aria-label="Update by itself"></button></div>` : ''}<p class="soft" style="padding-top:12px" role="status">${text}</p>${!u.installed ? '' : ready ? `<button class="btn go" id="updateNow"><span>${u.needs_password ? 'Install and restart' : 'Restart now'}</span></button>` : '<button class="btn" id="updateCheck">Check now</button>'}`;
-}
-const updateNow = () => attempt(() => post('app/update/install'));
-function bindUpdates() {
-  if ($('#updateNow')) $('#updateNow').onclick = updateNow;
-  if ($('#updateCheck')) $('#updateCheck').onclick = async () => { await attempt(() => post('app/update/check')); lookForUpdate(); };
-}
-let looking;
 async function lookForUpdate() {
-  clearTimeout(looking);
-  const u = await get('app/update').catch(() => null), before = JSON.stringify(D.update);
-  if (u) D.update = u;
-  if (u && JSON.stringify(u) !== before && $('#updates') && !$('#updates').contains(document.activeElement?.closest('[data-opt]'))) { $('#updates').innerHTML = updates(); bindUpdates(); bindOptions($('#updates')); }
-  if (u?.state === 'ready' && told !== u.version) { told = u.version; toast(`SortSense ${u.version} is ready`, u.needs_password ? 'Install' : 'Restart now', updateNow); }
-  if (u?.installed) looking = setTimeout(lookForUpdate, /checking|downloading/.test(u.state) ? 1500 : 60000);
+  const u = await get('app/update').catch(() => null);
+  if (u?.state === 'ready' && told !== u.version) { told = u.version; toast(`SortSense ${u.version} is ready`, u.needs_password ? 'Install' : 'Restart now', () => attempt(() => post('app/update/install'))); }
+  if (!u || u.installed) setTimeout(lookForUpdate, 60000);
 }
 
 /* ---- dark and light: the new one spreads from the switch ---- */

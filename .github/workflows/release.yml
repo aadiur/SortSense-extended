@@ -98,6 +98,15 @@ jobs:
         run: |
           sudo apt-get install -y ./dist/SortSense.deb
           xvfb-run -a timeout 120 sortsense --smoke-test
+      - name: Test it on Ubuntu systems that have nothing else installed
+        run: |
+          for version in 22.04 24.04; do
+            docker run --rm --shm-size=1g -e DEBIAN_FRONTEND=noninteractive -v "$PWD/dist:/files:ro" "ubuntu:$version" bash -ec '
+              apt-get update -qq && apt-get install -y -qq /files/SortSense.deb >/dev/null
+              ! ldd /opt/sortsense/_internal/PySide6/QtWebEngineWidgets.abi3.so | grep "not found"
+              apt-get install -y -qq xvfb xauth >/dev/null
+              xvfb-run -a timeout 120 sortsense --smoke-test'
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: linux

@@ -56,7 +56,7 @@ Every move is logged and can be undone with one click. All processing stays on t
 - **Intent-Driven Natural Language Engine** — express complex organization rules in plain English (e.g., *"Move all examination question papers from this academic year into Examination Papers"*).
 - **Three Organization Modes** — Mode A (AI-Directed), Mode B (Manual Destination), and Mode C (Hybrid - Default).
 - **Reads what you download** — PDF, Word, PowerPoint, Excel, text and Markdown, plus scanned PDFs and photos of documents (English, recognized on your computer).
-- **100% offline & private** — works with no AI installed; zero telemetry, zero cloud uploads. An installed copy only asks GitHub whether there is a new version, which you can turn off.
+- **100% offline & private** — works with no AI installed; zero telemetry, zero cloud uploads. An installed copy only asks GitHub whether there is a new version, which `SORTSENSE_AUTO_UPDATE=false` turns off.
 - **Live folder discovery** — create a folder such as `Electricity Bills` and matching files start going there, with no restart.
 - **Pre-Execution Organization Preview** — full inspection of routing plans, confidence scores, detected academic years, and warnings with per-file approve/reject/edit controls before any files move.
 - **Deterministic Safe File Execution** — path-traversal & symlink escape guards, collision-safe automatic suffixing, and no silent overwrites.
@@ -344,7 +344,7 @@ The demo covers: launching the app, dropping a test PDF into the watched directo
 - **[Outfit](https://github.com/Outfitio/Outfit-Fonts) and [Hepta Slab](https://github.com/mjlagattuta/Hepta-Slab) (OFL 1.1):** Fonts, included in the app.
 - **[`pydantic`](https://github.com/pydantic/pydantic) (MIT):** Data validation — used for all structured data models across the pipeline.
 - **[`ollama-python`](https://github.com/ollama/ollama-python) (MIT):** Optional Python client for the local Ollama daemon (`requirements-ai.txt`).
-- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 480 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
+- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 481 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
 
 ## Setup and Usage
 
@@ -445,7 +445,7 @@ python -m app.main --serve            # the same, plus the REST API on http://12
 
 ### Running the Test Suite
 
-The SortSense automated test suite contains **480 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package, nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
+The SortSense automated test suite contains **481 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package, nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
 
 ```bash
 # Run the entire test suite
@@ -481,7 +481,7 @@ pytest -v
 Neither needs Python, and sorting never needs an internet connection.
 
 #### Automatic updates
-An installed SortSense looks for a new release on GitHub when it opens and every six hours after that. It downloads the release in the background and checks it against the SHA-256 that GitHub reports. On Windows it is installed when SortSense closes, or at once with **Restart now**. On Ubuntu the system asks for your password first. The request contains nothing about you or your files; turn it off in **Preferences**.
+An installed SortSense looks for a new release on GitHub when it opens and every six hours after that. It downloads the release in the background and checks it against the SHA-256 that GitHub reports. On Windows it is installed when SortSense closes, or at once with **Restart now**. On Ubuntu the system asks for your password first. The request contains nothing about you or your files; set `SORTSENSE_AUTO_UPDATE=false` to turn it off.
 
 #### Publishing a new version
 1. Change `__version__` in `app/__init__.py` and update `CHANGELOG.md`.

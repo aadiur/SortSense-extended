@@ -140,15 +140,6 @@ def update_status(request: Request) -> dict:
     return _updater(request).status()
 
 
-@router.post("/update/check")
-def check_for_update(request: Request) -> dict:
-    updater = _updater(request)
-    if not updater.installed:
-        raise HTTPException(409, "This copy runs from its source code. Update it with git pull.")
-    updater.check_soon()
-    return updater.status()
-
-
 @router.post("/update/install", status_code=204)
 def install_update(request: Request) -> None:
     """Close, install the version that is ready, and open again."""

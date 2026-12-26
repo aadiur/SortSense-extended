@@ -101,12 +101,15 @@ def test_off_means_no_request(github, monkeypatch):
     updater.start()
     time.sleep(0.3)
     assert github.asked == []
-    updater.check_soon()  # the user asked
-    deadline = time.monotonic() + 5
-    while updater.state != "ready" and time.monotonic() < deadline:
-        time.sleep(0.02)
-    assert updater.state == "ready"
     updater.stop()
+
+
+def test_the_switch_of_an_earlier_version_no_longer_counts():
+    from app.config import Settings, settings_file
+    settings_file().parent.mkdir(parents=True, exist_ok=True)
+    settings_file().write_text('{"auto_update": false, "theme": "light"}', encoding="utf-8")
+    loaded = Settings.load()
+    assert loaded.auto_update is True and loaded.theme == "light"
 
 
 def test_a_copy_of_the_source_never_updates_itself(github, monkeypatch):
@@ -153,7 +156,6 @@ def test_the_screens(monkeypatch):
     client = TestClient(app, base_url="http://127.0.0.1")
     app.state.updater = app.state.window = None
     assert client.get("/app/update").json()["installed"] is False
-    assert client.post("/app/update/check").status_code == 409
     assert client.post("/app/update/install").status_code == 409
     closed, updater = [], Updater(installed=True)
     updater.state = "ready"
