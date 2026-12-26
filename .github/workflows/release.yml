@@ -98,24 +98,36 @@ jobs:
         run: |
           sudo apt-get install -y ./dist/SortSense.deb
           xvfb-run -a timeout 120 sortsense --smoke-test
-      - name: Test it on Ubuntu systems that have nothing else installed
-        run: |
-          for version in 22.04 24.04; do
-            docker run --rm --shm-size=1g -e DEBIAN_FRONTEND=noninteractive -v "$PWD/dist:/files:ro" "ubuntu:$version" bash -ec '
-              apt-get update -qq && apt-get install -y -qq /files/SortSense.deb >/dev/null
-              ! ldd /opt/sortsense/_internal/PySide6/QtWebEngineWidgets.abi3.so | grep "not found"
-              apt-get install -y -qq xvfb xauth >/dev/null
-              xvfb-run -a timeout 120 sortsense --smoke-test'
-          done
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: dist/SortSense.deb
           if-no-files-found: error
 
+  bare-ubuntu:
+    needs: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        version: ["22.04", "24.04"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: files
+      - name: Test the package on a system that has nothing else installed
+        run: |
+          # --init: xvfb-run waits forever when it is the first process
+          docker run --rm --init --shm-size=1g -e DEBIAN_FRONTEND=noninteractive -v "$PWD/files:/files:ro" "ubuntu:${{ matrix.version }}" bash -ec '
+            apt-get update -qq && apt-get install -y -qq /files/SortSense.deb >/dev/null
+            if ldd /opt/sortsense/_internal/PySide6/QtWebEngineWidgets.abi3.so | grep "not found"; then exit 1; fi
+            apt-get install -y -qq xvfb xauth >/dev/null
+            timeout -k 5 150 xvfb-run -a sortsense --smoke-test'
+
   release:
     if: github.event_name == 'push'
-    needs: [windows, linux]
+    needs: [windows, linux, bare-ubuntu]
     runs-on: ubuntu-latest
     permissions:
       contents: write
