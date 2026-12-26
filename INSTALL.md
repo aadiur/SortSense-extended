@@ -17,11 +17,11 @@
 
 ## First Run
 
-1. SortSense opens the Dashboard. If running for the first time, a welcome dialog appears.
+1. SortSense opens the Overview. On the first launch a short introduction appears.
 2. Go to **Settings** → set your watch folder (default: `Downloads`).
 3. Set your sorted output folder (default: `Documents\Sorted`).
-4. Click **Save Settings**. Your choices are kept for the next launch.
-5. Drop or save a file in the watched folder. Recognized documents are renamed and filed within a few seconds; unclear ones appear in the **Review Queue**.
+4. Click **Save settings**. Your choices are kept for the next launch.
+5. Drop or save a file in the watched folder. Recognized documents are renamed and filed within a few seconds; unclear ones appear in the **Review queue**.
 
 ---
 
@@ -83,8 +83,9 @@ For each test machine, verify:
 - [ ] Change the sorted folder in Settings, restart → the choice is kept
 - [ ] Leave a file in the Review Queue, restart → it is still there
 - [ ] Uninstall → `~\.sortsense\` survives → Reinstall → rules/history intact
-- [ ] (If AI is turned on and the model is pulled) Dashboard shows "Gemma AI Active"
-- [ ] (Default, AI off) Dashboard shows "Deterministic Mode"
+- [ ] Switch to dark mode, restart → the choice is kept
+- [ ] (If AI is turned on and the model is pulled) Settings shows "Ready" at Model
+- [ ] (Default, AI off) The sidebar shows "Watching" and the name of your folder
 
 ---
 
@@ -92,7 +93,7 @@ For each test machine, verify:
 
 Please include:
 - Windows version (`winver`)
-- SortSense version (title bar or Settings page)
+- SortSense version (the ? button at the top right)
 - Whether Ollama is installed and which model
 - Steps to reproduce
 - Screenshot of the Review Queue or error dialog

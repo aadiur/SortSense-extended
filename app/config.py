@@ -36,6 +36,7 @@ def settings_file() -> Path:
 
 # What the app may save, and the environment variables that take precedence.
 ENV_NAMES: dict[str, tuple[str, ...]] = {
+    "theme": ("SORTSENSE_THEME",),
     "enable_ai": ("SORTSENSE_ENABLE_AI",),
     "auto_organize": ("SORTSENSE_AUTO_ORGANIZE",),
     "ocr": ("SORTSENSE_OCR",),
@@ -71,8 +72,17 @@ def _absolute(value: Any) -> Path:
     return path
 
 
+def _theme(value: Any) -> str:
+    """A usable theme, whatever was saved. An unknown one must not stop the window from opening."""
+    value = str(value or "").strip().lower()
+    return value if value in ("light", "dark", "system") else "light"
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(validate_assignment=False)
+
+    # Appearance of the desktop app: "light", "dark" or "system"
+    theme: str = Field(default_factory=lambda: _theme(_env("SORTSENSE_THEME")))
 
     # Optional local AI (Ollama/Gemma). Off by default: nothing AI-related is imported,
     # contacted or shown as missing unless the user turns this on.
@@ -117,6 +127,11 @@ class Settings(BaseModel):
     default_organization_mode: str = Field(default_factory=lambda: os.getenv("SORTSENSE_DEFAULT_MODE", "hybrid"))
 
     _chosen: set[str] = PrivateAttr(default_factory=set)  # changed by the user since launch
+
+    @field_validator("theme")
+    @classmethod
+    def _is_theme(cls, value: str) -> str:
+        return _theme(value)
 
     @field_validator("confidence_threshold")
     @classmethod

@@ -160,7 +160,7 @@ class SafeFileExecutor:
         Execute a single approved plan item safely.
         Returns (success, destination_path, error_message).
         """
-        record, err = self._execute(item, mode_name)
+        record, err = self._execute(item, mode_name, item.confidence)
         if record is None:
             item.status = PlanItemStatus.FAILED
             item.error_message = err
@@ -169,7 +169,7 @@ class SafeFileExecutor:
         item.executed_destination = Path(record.destination_path)
         return True, item.executed_destination, None
 
-    def _execute(self, item: OrganizationPlanItem, mode_name: str) -> tuple[OperationRecord | None, str | None]:
+    def _execute(self, item: OrganizationPlanItem, mode_name: str, confidence: float | None = None) -> tuple[OperationRecord | None, str | None]:
         # Resolve the folder but not the file itself: following a link would move its target
         src = item.original_path.parent.resolve() / item.original_path.name
         if src.is_symlink():
@@ -209,6 +209,7 @@ class SafeFileExecutor:
             rule_id=item.matched_rule_id,
             rule_name=item.matched_rule_name,
             mode=mode_name,
+            confidence=confidence,
             can_undo=True,
         )
         try:
@@ -236,6 +237,7 @@ class SafeFileExecutor:
         destination_filename: str,
         rule: object | None = None,
         mode_name: str = "manual",
+        confidence: float | None = None,
     ) -> OperationRecord:
         """
         Directly execute a collision-safe move for a single file and record history.
@@ -252,7 +254,7 @@ class SafeFileExecutor:
             explanation=f"Executed move to '{Path(destination_dir).name}'",
             status=PlanItemStatus.APPROVED,
         )
-        record, err = self._execute(item, mode_name)
+        record, err = self._execute(item, mode_name, confidence)
         if record is None:
             raise RuntimeError(err or "Failed to move file safely")
         return record
@@ -325,6 +327,7 @@ class SafeFileExecutor:
             rule_id=record.rule_id,
             rule_name=record.rule_name,
             mode=record.mode,
+            confidence=record.confidence,
             can_undo=False,
             error_message="Reversed by user",
         )

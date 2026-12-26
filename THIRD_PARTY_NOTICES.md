@@ -14,3 +14,4 @@ licences. All of them allow free and commercial use.
 | Pydantic | MIT |
 | watchdog | Apache 2.0 |
 | CustomTkinter | MIT |
+| Lucide icons | ISC, with parts from Feather under MIT (`assets/icons/LICENSE`) |

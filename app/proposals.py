@@ -271,7 +271,7 @@ class ProposalManager:
                     raise ValueError("No destination chosen.")
                 record = self._executor.execute_move(
                     p.source_path, Path(p.destination_dir), p.proposed_name, rule=p.rule,
-                    mode_name="rule" if p.rule else p.engine)
+                    mode_name="rule" if p.rule else p.engine, confidence=p.confidence)
                 p.status, p.operation_id, p.error = EXECUTED, record.operation_id, None
                 p.executed_path = Path(record.destination_path)
                 ok += 1

@@ -1,81 +1,72 @@
 """
 SortSense GUI: a thin window over SortSenseEngine (app/engine.py).
 
-The engine watches folders and files documents on its own worker threads. Its
-callbacks are marshalled to the Tk thread with self.after(); no file handling
-happens in this module.
+This module holds the window itself: sidebar, header, navigation and engine callbacks. The screens
+are in app/screens, and the design system in app/ui_kit.py and app/ui_table.py. The engine works on
+its own threads; whatever they have to say is queued with _post() and handled on the Tk thread.
 """
 
+import queue
+import sys
 import threading
-import tkinter as tk
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
-from tkinter import filedialog
 
 import customtkinter as ctk
 
+from app import ui_kit as ui
 from app.config import settings
-from app.events import FileEvent
 from app.engine import SortSenseEngine
-from app.pipeline import SUPPORTED_EXTS as _SUPPORTED_EXTS
-from app.proposals import APPROVED, EXECUTED, FAILED, PENDING, REJECTED
+from app.events import FileEvent
+from app.intent import OrganizationPlan
+from app.proposals import APPROVED, EXECUTED, EXECUTING, FAILED, PENDING
+from app.screens.activity import ActivityScreen, Event
+from app.screens.common import local_time as _local_time  # noqa: F401  (used by the tests)
+from app.screens.common import looks_like as _looks_like  # noqa: F401
+from app.screens.common import plural, why_review, words
+from app.screens.dialogs import Dialogs
+from app.screens.history import HistoryScreen
+from app.screens.overview import OverviewScreen
+from app.screens.preview import PreviewScreen
+from app.screens.review import ReviewScreen
+from app.screens.rules import RulesScreen
+from app.screens.settings import SettingsScreen
 
-from app.intent import (
-    OrganizationMode,
-    OrganizationPlan,
-    OrganizationPlanItem,
-    PlanItemStatus,
-)
-
-# Configure appearance to modern dark mode
-ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("blue")
 
-# Design Palette - Obsidian & Emerald theme matching reference UI
-COLOR_BG = "#0c0e12"
-COLOR_SIDEBAR_BG = "#0f1319"
-COLOR_SIDEBAR_BORDER = "#1a212d"
-COLOR_CARD_BG = "#131821"
-COLOR_CARD_BORDER = "#1e2634"
-COLOR_CARD_HOVER = "#18202c"
-COLOR_ACCENT = "#10b981"
-COLOR_ACCENT_HOVER = "#059669"
-COLOR_ACCENT_LIGHT = "#34d399"
-COLOR_ACCENT_MUTED_BG = "#112a24"
-COLOR_ACCENT_BORDER = "#174338"
-COLOR_TEXT_PRIMARY = "#f8fafc"
-COLOR_TEXT_SECONDARY = "#94a3b8"
-COLOR_TEXT_MUTED = "#64748b"
-COLOR_INPUT_BG = "#0a0e14"
-COLOR_BUTTON_SECONDARY = "#1a222f"
-COLOR_BUTTON_SECONDARY_HOVER = "#243042"
+_THEMES = {"light": ("Light mode", "sun"), "dark": ("Dark mode", "moon"), "system": ("System theme", "monitor")}
 
 
-class SortSenseApp(ctk.CTk):
+class SortSenseApp(OverviewScreen, ReviewScreen, RulesScreen, PreviewScreen, HistoryScreen, ActivityScreen,
+                   SettingsScreen, Dialogs, ctk.CTk):
     def __init__(self):
+        ctk.set_appearance_mode(settings.theme)
         super().__init__()
-
-        self.title("SortSense — Offline File Organizer")
-        self.geometry("1060x720")
-        self.minsize(960, 640)
-        self.configure(fg_color=COLOR_BG)
-
-        # set grid layout 1x2
-        self.grid_rowconfigure(0, weight=1)
-        self.grid_columnconfigure(0, weight=0, minsize=240)
+        ui.install(self)
+        self.title("SortSense")
+        self._fit_screen()
+        self.configure(fg_color=ui.COLOR_BG)
+        self.grid_rowconfigure(1, weight=1)
         self.grid_columnconfigure(1, weight=1)
 
-        # ---------------------------------------------------------------
-        # Internal state (source of truth for all dynamic dashboard values)
-        # ---------------------------------------------------------------
-        self._processed_count = 0
-        self._pending_count = 0
-        self._activity_lines: list[str] = []   # newest-first
-        self._review_items: list[tuple] = []  # (filename, reason, src_path, suggested_dir, suggested_name)
+        # State behind the screens
+        self._events: list[Event] = []  # newest first
+        self._event_number = 0
+        self._arrivals: dict[Path, datetime] = {}
+        self._ignored_today: set[Path] = set()   # detected today, and rejected or skipped
+        self._ignored_day = date.today()
+        self._undoing: set[str] = set()
+        self._name_entries: dict = {}
+        self._pages_to_refresh: set[str] = set()
+        self._current_page = ""
+        self._current_plan: OrganizationPlan | None = None
+        self._watch_error = ""
+        self._dialog = self._toast_box = self._toast_job = None
+        self._review_buttons: list[ui.Button] = []
+        self._folder_labels: list[ui.Text] = []
+        self._inbox: queue.SimpleQueue = queue.SimpleQueue()
+        self._is_shutting_down = False
 
-        # ---------------------------------------------------------------
-        # Intent-driven system components
-        # ---------------------------------------------------------------
         self.engine = SortSenseEngine()
         self.rule_manager = self.engine.rules
         self.history_manager = self.engine.history
@@ -83,232 +74,53 @@ class SortSenseApp(ctk.CTk):
         self.executor = self.engine.executor
         self.proposals = self.engine.proposals
         self.academic_config = self.engine.academic_config
-        self._current_plan: OrganizationPlan | None = None
-        self._intent_mode_var = ctk.StringVar(value="Hybrid")
-        self._manual_dest_var = ctk.StringVar(value=str(settings.sorted_base_dir))
-        self._instruction_var = ctk.StringVar(value="")
-        self._rule_status_var = ctk.StringVar(value="")
 
-        # StringVars for the dashboard cards
-        self.model_status_var = ctk.StringVar(value="Checking...")
-        self._processed_var = ctk.StringVar(value="0")
-        self._pending_var = ctk.StringVar(value="0")
-
-        # ---------------------------------------------------------------
-        # Sidebar
-        # ---------------------------------------------------------------
-        self.sidebar_frame = ctk.CTkFrame(
-            self,
-            width=240,
-            corner_radius=0,
-            fg_color=COLOR_SIDEBAR_BG,
-            border_color=COLOR_SIDEBAR_BORDER,
-            border_width=1,
-        )
-        self.sidebar_frame.grid(row=0, column=0, sticky="nsew")
-        self.sidebar_frame.grid_propagate(False)
-        self.sidebar_frame.grid_rowconfigure(2, weight=1)
-
-        # Brand Header
-        brand_frame = ctk.CTkFrame(self.sidebar_frame, fg_color="transparent")
-        brand_frame.grid(row=0, column=0, padx=18, pady=(20, 16), sticky="ew")
-
-        icon_badge = ctk.CTkFrame(
-            brand_frame,
-            width=36,
-            height=36,
-            corner_radius=10,
-            fg_color=COLOR_ACCENT_MUTED_BG,
-            border_width=1,
-            border_color=COLOR_ACCENT_BORDER,
-        )
-        icon_badge.pack(side="left", padx=(0, 12))
-        icon_badge.pack_propagate(False)
-        ctk.CTkLabel(
-            icon_badge,
-            text="📁",
-            font=ctk.CTkFont(size=16),
-        ).place(relx=0.5, rely=0.5, anchor="center")
-
-        brand_text_frame = ctk.CTkFrame(brand_frame, fg_color="transparent")
-        brand_text_frame.pack(side="left", fill="both", expand=True)
-
-        self.logo_label = ctk.CTkLabel(
-            brand_text_frame,
-            text="SortSense",
-            font=ctk.CTkFont(family="Segoe UI", size=18, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        )
-        self.logo_label.pack(anchor="w")
-
-        brand_sub = ctk.CTkLabel(
-            brand_text_frame,
-            text="● Offline · Private",
-            font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color=COLOR_ACCENT_LIGHT,
-            anchor="w",
-        )
-        brand_sub.pack(anchor="w")
-
-        # Navigation
-        self.nav_frame = ctk.CTkFrame(self.sidebar_frame, fg_color="transparent")
-        self.nav_frame.grid(row=1, column=0, padx=14, pady=0, sticky="ew")
-
-        self.dashboard_button = self._create_nav_button("⊞   Dashboard", self.show_dashboard)
-        self.dashboard_button.pack(fill="x", pady=2)
-
-        self.intent_button = self._create_nav_button("✨   Intent & Rules", self.show_intent)
-        self.intent_button.pack(fill="x", pady=2)
-
-        self.preview_button = self._create_nav_button("🔍   Preview Plan", self.show_preview)
-        self.preview_button.pack(fill="x", pady=2)
-
-        self.history_button = self._create_nav_button("📜   History & Undo", self.show_history)
-        self.history_button.pack(fill="x", pady=2)
-
-        self.watched_button = self._create_nav_button("📋   Activity Log", self.show_watched)
-        self.watched_button.pack(fill="x", pady=2)
-
-        review_container = ctk.CTkFrame(self.nav_frame, fg_color="transparent")
-        review_container.pack(fill="x", pady=2)
-
-        self.review_button = ctk.CTkButton(
-            review_container,
-            text="⏳   Review Queue",
-            anchor="w",
-            height=38,
-            corner_radius=10,
-            fg_color="transparent",
-            text_color=COLOR_TEXT_SECONDARY,
-            hover_color=COLOR_CARD_HOVER,
-            font=ctk.CTkFont(family="Segoe UI", size=13),
-            command=self.show_review,
-        )
-        self.review_button.pack(side="left", fill="x", expand=True)
-
-        self.review_badge = ctk.CTkFrame(
-            review_container,
-            width=26,
-            height=22,
-            corner_radius=11,
-            fg_color="#2b1e10",
-            border_width=1,
-            border_color="#78350f",
-        )
-        self.review_badge.pack(side="right", padx=(4, 6))
-        self.review_badge.pack_propagate(False)
-        self.review_badge_label = ctk.CTkLabel(
-            self.review_badge,
-            textvariable=self._pending_var,
-            font=ctk.CTkFont(size=11, weight="bold"),
-            text_color="#fbbf24",
-        )
-        self.review_badge_label.place(relx=0.5, rely=0.5, anchor="center")
-
-        self.settings_button = self._create_nav_button("⚙   Settings", self.show_settings)
-        self.settings_button.pack(fill="x", pady=2)
-
-        # Bottom Frame: Watched Folder & Appearance
-        bottom_frame = ctk.CTkFrame(self.sidebar_frame, fg_color="transparent")
-        bottom_frame.grid(row=3, column=0, padx=14, pady=16, sticky="sew")
-
-        watched_label = ctk.CTkLabel(
-            bottom_frame,
-            text="WATCHED FOLDER",
-            font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
-            text_color=COLOR_TEXT_MUTED,
-            anchor="w",
-        )
-        watched_label.pack(anchor="w", pady=(0, 4))
-
-        watched_card = ctk.CTkFrame(
-            bottom_frame,
-            corner_radius=10,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        watched_card.pack(fill="x", pady=(0, 14), ipady=6)
-
-        watched_card_inner = ctk.CTkFrame(watched_card, fg_color="transparent")
-        watched_card_inner.pack(fill="x", padx=10, pady=2)
-
-        self._watched_name_var = ctk.StringVar(value=self._watched_name())
-        ctk.CTkLabel(
-            watched_card_inner,
-            textvariable=self._watched_name_var,
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        ).pack(anchor="w")
-
-        ctk.CTkLabel(
-            watched_card_inner,
-            text="● Watching",
-            font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color=COLOR_ACCENT_LIGHT,
-            anchor="w",
-        ).pack(anchor="w")
-
-        self.appearance_mode_label = ctk.CTkLabel(
-            bottom_frame,
-            text="Appearance Mode:",
-            font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color=COLOR_TEXT_MUTED,
-            anchor="w",
-        )
-        self.appearance_mode_label.pack(anchor="w", pady=(0, 4))
-
-        self.appearance_mode_optionemenu = ctk.CTkOptionMenu(
-            bottom_frame,
-            values=["Dark", "System", "Light"],
-            command=self.change_appearance_mode_event,
-            fg_color=COLOR_CARD_BG,
-            button_color=COLOR_BUTTON_SECONDARY,
-            button_hover_color=COLOR_BUTTON_SECONDARY_HOVER,
-            dropdown_fg_color=COLOR_CARD_BG,
-            dropdown_hover_color=COLOR_CARD_HOVER,
-            text_color=COLOR_TEXT_PRIMARY,
-            corner_radius=8,
-            height=32,
-        )
-        self.appearance_mode_optionemenu.pack(fill="x")
-
-        # ---------------------------------------------------------------
-        # Main frames
-        # ---------------------------------------------------------------
+        self._create_rule_variables()
+        self._search_var = ctk.StringVar(value="")
+        self._compact = False   # sidebar folded by the user
+        self._inset = 20
+        self._create_sidebar()
+        self._create_header()
+        self.main = ui.row(self)
+        self.main.grid(row=1, column=1, sticky="nsew", padx=self._inset)
+        self.main.grid_rowconfigure(0, weight=1)
+        self.main.grid_columnconfigure(0, weight=1)
         self.frames: dict[str, ctk.CTkFrame] = {}
+        for name, create in (
+            ("Overview", self._create_overview_frame), ("Review queue", self._create_review_frame),
+            ("Rules", self._create_rules_frame), ("Preview plan", self._create_preview_frame),
+            ("History & undo", self._create_history_frame), ("Activity log", self._create_activity_frame),
+            ("Settings", self._create_settings_frame),
+        ):
+            self.frames[name] = create()
+        self._refreshers = {
+            "Overview": self._refresh_overview, "Review queue": self._refresh_review_queue, "Rules": self._refresh_rules_list,
+            "Preview plan": self._refresh_preview_list, "History & undo": self._refresh_history_list,
+            "Activity log": self._refresh_event_log,
+        }
 
-        self.dashboard_frame = self._create_dashboard_frame()
-        self.intent_frame = self._create_intent_frame()
-        self.preview_frame = self._create_preview_frame()
-        self.history_frame = self._create_history_frame()
-        self.watched_frame = self._create_watched_frame()
-        self.review_frame = self._create_review_frame()
-        self.settings_frame = self._create_settings_frame()
-
-        self.frames["Dashboard"] = self.dashboard_frame
-        self.frames["Intent"] = self.intent_frame
-        self.frames["Preview"] = self.preview_frame
-        self.frames["History"] = self.history_frame
-        self.frames["Watched"] = self.watched_frame
-        self.frames["Review"] = self.review_frame
-        self.frames["Settings"] = self.settings_frame
-
-        # ---------------------------------------------------------------
-        # Background tasks & Lifecycle
-        # ---------------------------------------------------------------
-        self._is_shutting_down = False
         self.protocol("WM_DELETE_WINDOW", self._on_closing)
+        self.bind("<Configure>", self._on_resize, add="+")
+        self.bind("<Control-f>", lambda _e: self._focus_search())
         self._set_app_icon()
-
-        self.check_model_status_thread()
-
+        self._show_watched_name()
         self.start_background_watcher()
-
-        self.show_dashboard()
+        self._update_counters()
+        self.show_overview()
+        self._drain()
+        self.check_engine_status()
         self.after(500, self._check_first_run)
+
+    # -------------------------------------------------------------------
+    # Window
+    # -------------------------------------------------------------------
+
+    def _fit_screen(self):
+        """1080 x 756, at least 960 x 640, but never larger than the screen at its scaling."""
+        scale = self._get_window_scaling()
+        width, height = self.winfo_screenwidth() / scale, (self.winfo_screenheight() - 80) / scale
+        self.geometry(f"{int(min(1080, width))}x{int(min(756, height))}")
+        self.minsize(int(min(960, width)), int(min(640, height)))
 
     def _set_app_icon(self):
         """Set window icon from bundled assets if available."""
@@ -325,1789 +137,442 @@ class SortSenseApp(ctk.CTk):
         self._is_shutting_down = True
         try:
             self.engine.stop(timeout=1.0)
+            for job in self.tk.splitlist(self.tk.call("after", "info")):
+                self.tk.call("after", "cancel", job)  # nothing may run on a closed window
         except Exception:
             pass
         self.destroy()
 
-    def _check_first_run(self):
-        """Check if this is the user's first launch and display Welcome modal."""
-        marker_file = Path.home() / ".sortsense" / ".first_run_completed"
-        if not marker_file.exists():
-            self._show_welcome_dialog(marker_file)
+    def _on_resize(self, event):
+        if event.widget is self:
+            self._lay_out_window(event.width / self._get_window_scaling())
 
-    def _show_welcome_dialog(self, marker_file: Path):
-        """Display clean first-run welcome and capability dialog."""
-        dialog = ctk.CTkToplevel(self)
-        dialog.title("Welcome to SortSense")
-        dialog.geometry("560x440")
-        dialog.resizable(False, False)
-        dialog.transient(self)
-        dialog.grab_set()
-        dialog.configure(fg_color=COLOR_BG)
+    def _lay_out_window(self, width: float):
+        narrow = width < 1040
+        inset = 16 if narrow else 20
+        side = 56 if self._compact else 168 if narrow else 190
+        if side != self._sidebar.cget("width"):
+            self._sidebar.configure(width=side)
+        if inset != self._inset:
+            self._inset = inset
+            self.main.grid_configure(padx=inset)
+            self._crumb_bar.grid_configure(padx=(inset - 6, 8))
 
-        # Center dialog relative to main window
-        try:
-            x = self.winfo_x() + (self.winfo_width() // 2) - 280
-            y = self.winfo_y() + (self.winfo_height() // 2) - 220
-            dialog.geometry(f"+{x}+{y}")
-        except Exception:
-            pass
+    def inset_px(self) -> int:
+        """Space left of the pages, in real pixels."""
+        return round(self._inset * self._get_window_scaling())
 
-        card = ctk.CTkFrame(dialog, fg_color=COLOR_CARD_BG, corner_radius=14, border_width=1, border_color=COLOR_CARD_BORDER)
-        card.pack(fill="both", expand=True, padx=20, pady=20)
+    # -- work from other threads -------------------------------------------------
+    def _post(self, handler, *args):
+        """Run *handler* on the Tk thread. Safe to call from any thread."""
+        self._inbox.put((handler, args))
 
-        ctk.CTkLabel(
-            card,
-            text="✨ Welcome to SortSense",
-            font=ctk.CTkFont(family="Segoe UI", size=20, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-        ).pack(anchor="w", padx=24, pady=(20, 4))
-
-        ctk.CTkLabel(
-            card,
-            text="Offline, Privacy-First Intelligent File Organizer",
-            font=ctk.CTkFont(family="Segoe UI", size=13),
-            text_color=COLOR_ACCENT_LIGHT,
-        ).pack(anchor="w", padx=24, pady=(0, 16))
-
-        info_text = (
-            "• Zero-Setup Core Engine: Manual folder routing, custom rules,\n"
-            "  pre-execution plan preview, and 1-click undo work immediately.\n\n"
-            "• 100% Private & Offline: Your files, text, and metadata never leave\n"
-            "  your machine. No cloud accounts, telemetry, or API keys.\n\n"
-            "• No AI Needed: Reading, renaming, rules and folder matching are all\n"
-            "  built in. Local AI is an optional extra you can enable in Settings."
-        )
-        ctk.CTkLabel(
-            card,
-            text=info_text,
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color=COLOR_TEXT_SECONDARY,
-            justify="left",
-            anchor="w",
-        ).pack(anchor="w", padx=24, pady=(0, 16))
-
-        # Status box
-        status_box = ctk.CTkFrame(card, fg_color=COLOR_INPUT_BG, corner_radius=8, border_width=1, border_color=COLOR_CARD_BORDER)
-        status_box.pack(fill="x", padx=24, pady=(0, 20))
-
-        # Check Ollama status
-        from app.analyzer import OllamaServiceManager
-        ai_active = OllamaServiceManager.is_available()
-        if ai_active:
-            status_text = "🟢 Local AI Ready: Ollama is detected. Generative natural language rules are enabled."
-            status_color = COLOR_ACCENT_LIGHT
-        else:
-            status_text = "⚡ Ready to use. Nothing else to install."
-            status_color = "#38bdf8"
-
-        ctk.CTkLabel(
-            status_box,
-            text=status_text,
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            text_color=status_color,
-            wraplength=460,
-            justify="left",
-        ).pack(padx=14, pady=10)
-
-        def on_get_started():
+    def _drain(self):
+        if self._is_shutting_down:
+            return
+        for _ in range(200):
             try:
-                marker_file.parent.mkdir(parents=True, exist_ok=True)
-                marker_file.write_text("SortSense first run completed", encoding="utf-8")
+                handler, args = self._inbox.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                handler(*args)
             except Exception:
-                pass
-            dialog.destroy()
+                self.report_callback_exception(*sys.exc_info())
+        self.after(60, self._drain)
 
-        ctk.CTkButton(
-            card,
-            text="Get Started",
-            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-            fg_color=COLOR_ACCENT,
-            hover_color=COLOR_ACCENT_HOVER,
-            text_color=COLOR_BG,
-            height=38,
-            corner_radius=8,
-            command=on_get_started,
-        ).pack(anchor="e", padx=24, pady=(0, 16))
+    # -------------------------------------------------------------------
+    # Sidebar, header and navigation
+    # -------------------------------------------------------------------
 
-    def _create_nav_button(self, text: str, command):
-        return ctk.CTkButton(
-            self.nav_frame,
-            text=text,
-            anchor="w",
-            height=40,
-            corner_radius=10,
-            fg_color="transparent",
-            text_color=COLOR_TEXT_SECONDARY,
-            hover_color=COLOR_CARD_HOVER,
-            font=ctk.CTkFont(family="Segoe UI", size=13),
-            command=command,
-        )
+    def _create_sidebar(self):
+        self._sidebar = bar = ctk.CTkFrame(self, width=190, corner_radius=0, fg_color=ui.COLOR_BG)
+        bar.grid(row=0, column=0, rowspan=2, sticky="nsew")
+        bar.grid_propagate(False)
+        bar.grid_columnconfigure(0, weight=1)
+        bar.grid_rowconfigure(2, weight=1)
+        ui.line(bar, vertical=True).grid(row=0, column=1, rowspan=4, sticky="ns")
 
-    def _set_active_nav(self, active_button):
-        for btn in [
-            self.dashboard_button,
-            self.intent_button,
-            self.preview_button,
-            self.history_button,
-            self.watched_button,
-            self.review_button,
-            self.settings_button,
-        ]:
-            if btn == active_button:
-                btn.configure(
-                    fg_color=COLOR_ACCENT_MUTED_BG,
-                    text_color=COLOR_ACCENT_LIGHT,
-                    border_width=1,
-                    border_color=COLOR_ACCENT_BORDER,
-                    font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-                )
+        brand = ctk.CTkFrame(bar, fg_color="transparent", corner_radius=0, height=48, width=0)
+        brand.grid(row=0, column=0, sticky="ew")
+        brand.grid_propagate(False)
+        brand.grid_rowconfigure(0, weight=1)
+        brand.grid_columnconfigure(1, weight=1)
+        self._logo = ui.Logo(brand, 22)
+        self._logo.grid(row=0, column=0, padx=(20, 10))
+        self._wordmark = ui.Text(brand, "SortSense", "wordmark")
+        self._wordmark.grid(row=0, column=1, sticky="w")
+        self._fold_button = ui.Button(brand, "", self._fold_sidebar, "bare", "panel-left", tip="Fold the sidebar")
+        self._fold_button.grid(row=0, column=2, padx=(0, 6))
+        ui.line(brand).grid(row=1, column=0, columnspan=3, sticky="ew")
+
+        nav = ui.row(bar)
+        nav.grid(row=1, column=0, sticky="ew", padx=(12, 8), pady=(12, 0))
+        nav.grid_columnconfigure(0, weight=1)
+        self._nav: dict[str, ui.NavItem] = {}
+        self._sections: list[tuple] = []
+        at = 0
+        for section, items in (
+            ("", (("Overview", "layout-grid", self.show_overview),)),
+            ("Workspace", (("Review queue", "folder", self.show_review), ("Rules", "layers", self.show_rules),
+                           ("Preview plan", "plan", self.show_preview))),
+            ("Activity", (("History & undo", "history", self.show_history), ("Activity log", "trend", self.show_activity))),
+        ):
+            group = ui.row(nav)
+            group.grid_columnconfigure(0, weight=1)
+            if section:
+                toggle = ui.SectionToggle(nav, section, lambda on, g=group: g.grid() if on else g.grid_remove())
+                toggle.grid(row=at, column=0, sticky="ew", pady=(10, 2))
+                self._sections.append((toggle, group))
+            group.grid(row=at + 1, column=0, sticky="ew")
+            at += 2
+            for i, (name, icon, command) in enumerate(items):
+                self._nav[name] = ui.NavItem(group, name, icon, command)
+                self._nav[name].grid(row=i, column=0, sticky="ew", pady=(0, 4))
+
+        bottom = ui.row(bar)
+        bottom.grid(row=3, column=0, sticky="ew", pady=(0, 14))
+        bottom.grid_columnconfigure(0, weight=1)
+        ui.line(bottom).grid(row=0, column=0, sticky="ew", padx=(12, 0), pady=(0, 4))
+        self._nav["Settings"] = ui.NavItem(bottom, "Settings", "settings", self.show_settings)
+        text, icon = _THEMES[settings.theme]
+        self._theme_item = ui.NavItem(bottom, text, icon, self._open_theme_menu)
+        self._status_item = ui.NavItem(bottom, "Starting", None, self._open_status, dot=ui.COLOR_DISABLED)
+        for i, item in enumerate((self._nav["Settings"], self._theme_item, self._status_item), start=1):
+            item.grid(row=i, column=0, sticky="ew", padx=(12, 8), pady=(0, 2))
+
+    def _fold_sidebar(self):
+        self._compact = compact = not self._compact
+        for item in (*self._nav.values(), self._theme_item, self._status_item):
+            item.set(compact=compact)
+        for toggle, group in self._sections:
+            if compact:
+                toggle.grid_remove()
+                group.grid()
             else:
-                btn.configure(
-                    fg_color="transparent",
-                    text_color=COLOR_TEXT_SECONDARY,
-                    border_width=0,
-                    font=ctk.CTkFont(family="Segoe UI", size=13),
-                )
-
-    # -------------------------------------------------------------------
-    # Frame builders
-    # -------------------------------------------------------------------
-
-    def _create_dashboard_frame(self) -> ctk.CTkFrame:
-        frame = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
-        frame.grid_columnconfigure(0, weight=1)
-        frame.grid_rowconfigure(3, weight=1)
-
-        # Header area
-        header_frame = ctk.CTkFrame(frame, fg_color="transparent")
-        header_frame.grid(row=0, column=0, padx=28, pady=(24, 16), sticky="ew")
-
-        title = ctk.CTkLabel(
-            header_frame,
-            text="Dashboard Overview",
-            font=ctk.CTkFont(family="Segoe UI", size=24, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        )
-        title.pack(anchor="w")
-
-        subtitle = ctk.CTkLabel(
-            header_frame,
-            text="Local file intelligence & autonomous sorting overview",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color=COLOR_TEXT_SECONDARY,
-            anchor="w",
-        )
-        subtitle.pack(anchor="w", pady=(2, 0))
-
-        # Status Cards Frame (3 cards)
-        cards_frame = ctk.CTkFrame(frame, fg_color="transparent")
-        cards_frame.grid(row=1, column=0, padx=28, pady=8, sticky="ew")
-        cards_frame.grid_columnconfigure((0, 1, 2), weight=1, uniform="stat_cards")
-
-        # 1. Model Status Card
-        model_card = ctk.CTkFrame(
-            cards_frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        model_card.grid(row=0, column=0, padx=(0, 8), pady=0, sticky="nsew")
-
-        ctk.CTkLabel(
-            model_card,
-            text="MODEL STATUS",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            text_color=COLOR_TEXT_MUTED,
-        ).pack(anchor="w", padx=16, pady=(14, 6))
-
-        status_pill = ctk.CTkFrame(
-            model_card,
-            corner_radius=8,
-            fg_color="#0a0e14",
-            border_width=1,
-            border_color="#18202d",
-        )
-        status_pill.pack(fill="x", padx=16, pady=4, ipady=4)
-
-        self.model_status_label = ctk.CTkLabel(
-            status_pill,
-            textvariable=self.model_status_var,
-            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-            text_color=COLOR_ACCENT_LIGHT,
-        )
-        self.model_status_label.pack(padx=10, pady=2)
-
-        ctk.CTkLabel(
-            model_card,
-            text="Works without internet or AI",
-            font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color=COLOR_TEXT_MUTED,
-        ).pack(anchor="w", padx=16, pady=(6, 14))
-
-        # 2. Files Processed Card
-        processed_card = ctk.CTkFrame(
-            cards_frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        processed_card.grid(row=0, column=1, padx=4, pady=0, sticky="nsew")
-
-        ctk.CTkLabel(
-            processed_card,
-            text="FILES PROCESSED",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            text_color=COLOR_TEXT_MUTED,
-        ).pack(anchor="w", padx=16, pady=(14, 6))
-
-        ctk.CTkLabel(
-            processed_card,
-            textvariable=self._processed_var,
-            font=ctk.CTkFont(family="Segoe UI", size=32, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-        ).pack(anchor="w", padx=16, pady=0)
-
-        ctk.CTkLabel(
-            processed_card,
-            text="Automated & organized",
-            font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color=COLOR_TEXT_MUTED,
-        ).pack(anchor="w", padx=16, pady=(4, 14))
-
-        # 3. Pending Review Card
-        review_card = ctk.CTkFrame(
-            cards_frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        review_card.grid(row=0, column=2, padx=(8, 0), pady=0, sticky="nsew")
-
-        ctk.CTkLabel(
-            review_card,
-            text="PENDING REVIEW",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            text_color=COLOR_TEXT_MUTED,
-        ).pack(anchor="w", padx=16, pady=(14, 6))
-
-        ctk.CTkLabel(
-            review_card,
-            textvariable=self._pending_var,
-            font=ctk.CTkFont(family="Segoe UI", size=32, weight="bold"),
-            text_color="#fbbf24",
-        ).pack(anchor="w", padx=16, pady=0)
-
-        ctk.CTkLabel(
-            review_card,
-            text="Requires manual check",
-            font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color=COLOR_TEXT_MUTED,
-        ).pack(anchor="w", padx=16, pady=(4, 14))
-
-        # Recent Activity Section
-        activity_section_header = ctk.CTkFrame(frame, fg_color="transparent")
-        activity_section_header.grid(row=2, column=0, padx=28, pady=(22, 8), sticky="ew")
-
-        ctk.CTkLabel(
-            activity_section_header,
-            text="Recent Activity",
-            font=ctk.CTkFont(family="Segoe UI", size=17, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        ).pack(side="left")
-
-        activity_card = ctk.CTkFrame(
-            frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        activity_card.grid(row=3, column=0, padx=28, pady=(0, 20), sticky="nsew")
-        activity_card.grid_rowconfigure(0, weight=1)
-        activity_card.grid_columnconfigure(0, weight=1)
-
-        self._dashboard_activity_box = ctk.CTkTextbox(
-            activity_card,
-            corner_radius=10,
-            fg_color="#0a0e14",
-            border_width=1,
-            border_color="#18202d",
-            text_color="#cbd5e1",
-            font=ctk.CTkFont(family="Consolas", size=13),
-        )
-        self._dashboard_activity_box.grid(row=0, column=0, padx=14, pady=14, sticky="nsew")
-        self._dashboard_activity_box.insert(
-            "0.0",
-            "(No files processed yet — drop a file into the watched directory)\n",
-        )
-        self._dashboard_activity_box.configure(state="disabled")
-
-        return frame
-
-    def _create_watched_frame(self) -> ctk.CTkFrame:
-        frame = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
-        frame.grid_columnconfigure(0, weight=1)
-        frame.grid_rowconfigure(1, weight=1)
-
-        header_frame = ctk.CTkFrame(frame, fg_color="transparent")
-        header_frame.grid(row=0, column=0, padx=28, pady=(24, 16), sticky="ew")
-
-        title = ctk.CTkLabel(
-            header_frame,
-            text="Activity Log / Watched Files",
-            font=ctk.CTkFont(family="Segoe UI", size=24, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        )
-        title.pack(anchor="w")
-
-        subtitle = ctk.CTkLabel(
-            header_frame,
-            text="Live monitoring event stream and routing activity",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color=COLOR_TEXT_SECONDARY,
-            anchor="w",
-        )
-        subtitle.pack(anchor="w", pady=(2, 0))
-
-        log_card = ctk.CTkFrame(
-            frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        log_card.grid(row=1, column=0, padx=28, pady=(0, 20), sticky="nsew")
-        log_card.grid_rowconfigure(1, weight=1)
-        log_card.grid_columnconfigure(0, weight=1)
-
-        log_card_header = ctk.CTkFrame(log_card, fg_color="transparent")
-        log_card_header.grid(row=0, column=0, padx=16, pady=(12, 6), sticky="ew")
-
-        ctk.CTkLabel(
-            log_card_header,
-            text="● Live Watcher Output",
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-            text_color=COLOR_ACCENT_LIGHT,
-        ).pack(side="left")
-
-        self.activity_textbox = ctk.CTkTextbox(
-            log_card,
-            corner_radius=10,
-            fg_color="#0a0e14",
-            border_width=1,
-            border_color="#18202d",
-            text_color="#cbd5e1",
-            font=ctk.CTkFont(family="Consolas", size=12),
-        )
-        self.activity_textbox.grid(row=1, column=0, padx=14, pady=(6, 14), sticky="nsew")
-        watched_paths = "\n".join(f" - {d}" for d in settings.watched_dirs)
-        self.activity_textbox.insert("0.0", f"Watching directories:\n{watched_paths}\n\n")
-        self.activity_textbox.configure(state="disabled")
-
-        return frame
-
-    def _create_review_frame(self) -> ctk.CTkFrame:
-        frame = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
-        frame.grid_columnconfigure(0, weight=1)
-        frame.grid_rowconfigure(2, weight=1)
-
-        header_frame = ctk.CTkFrame(frame, fg_color="transparent")
-        header_frame.grid(row=0, column=0, padx=28, pady=(24, 16), sticky="ew")
-
-        title = ctk.CTkLabel(
-            header_frame,
-            text="Review Queue",
-            font=ctk.CTkFont(family="Segoe UI", size=24, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        )
-        title.pack(anchor="w")
-
-        desc = ctk.CTkLabel(
-            header_frame,
-            text="SortSense suggests a name and folder for each file. Edit anything, then approve. Nothing moves until you click Execute Approved.",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color=COLOR_TEXT_SECONDARY,
-            anchor="w",
-        )
-        desc.pack(anchor="w", pady=(2, 0))
-
-        bar = ctk.CTkFrame(frame, fg_color="transparent")
-        bar.grid(row=1, column=0, padx=28, pady=(0, 4), sticky="ew")
-        ctk.CTkButton(bar, text="Approve all ready", width=140, height=32, corner_radius=8,
-                      fg_color=COLOR_BUTTON_SECONDARY, hover_color=COLOR_BUTTON_SECONDARY_HOVER,
-                      command=self._approve_all_proposals).pack(side="left", padx=(0, 8))
-        ctk.CTkButton(bar, text="Execute Approved", width=150, height=32, corner_radius=8,
-                      fg_color=COLOR_ACCENT, hover_color=COLOR_ACCENT_HOVER,
-                      command=self._execute_approved_proposals).pack(side="left")
-
-        self._review_scroll = ctk.CTkScrollableFrame(
-            frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        self._review_scroll.grid(row=2, column=0, padx=28, pady=(10, 20), sticky="nsew")
-        self._review_scroll.grid_columnconfigure(1, weight=1)
-
-        self._review_empty_label = ctk.CTkLabel(
-            self._review_scroll,
-            text="(Review queue is empty)",
-            font=ctk.CTkFont(family="Segoe UI", size=13),
-            text_color=COLOR_TEXT_MUTED,
-        )
-        self._review_empty_label.grid(row=0, column=0, padx=16, pady=24)
-
-        return frame
-
-    def _create_settings_frame(self) -> ctk.CTkFrame:
-        frame = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
-        frame.grid_columnconfigure(0, weight=1)
-
-        header_frame = ctk.CTkFrame(frame, fg_color="transparent")
-        header_frame.grid(row=0, column=0, padx=28, pady=(24, 16), sticky="ew")
-
-        title = ctk.CTkLabel(
-            header_frame,
-            text="Settings",
-            font=ctk.CTkFont(family="Segoe UI", size=24, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        )
-        title.pack(anchor="w")
-
-        subtitle = ctk.CTkLabel(
-            header_frame,
-            text="Saved for the next launch",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color=COLOR_TEXT_SECONDARY,
-            anchor="w",
-        )
-        subtitle.pack(anchor="w", pady=(2, 0))
-
-        card = ctk.CTkFrame(
-            frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        card.grid(row=1, column=0, padx=28, pady=8, sticky="ew")
-        card.grid_columnconfigure(0, weight=1)
-
-        # Watched Directory
-        dir_section = ctk.CTkFrame(card, fg_color="transparent")
-        dir_section.pack(fill="x", padx=20, pady=(18, 12))
-        dir_section.grid_columnconfigure(0, weight=1)
-
-        ctk.CTkLabel(
-            dir_section,
-            text="Watched Folders (separate several with ;)",
-            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        ).grid(row=0, column=0, sticky="w", pady=(0, 6))
-
-        dir_input_row = ctk.CTkFrame(dir_section, fg_color="transparent")
-        dir_input_row.grid(row=1, column=0, sticky="ew")
-        dir_input_row.grid_columnconfigure(0, weight=1)
-
-        self.dir_entry = ctk.CTkEntry(
-            dir_input_row,
-            corner_radius=8,
-            fg_color=COLOR_INPUT_BG,
-            border_color=COLOR_CARD_BORDER,
-            text_color=COLOR_TEXT_PRIMARY,
-            height=38,
-        )
-        self.dir_entry.grid(row=0, column=0, sticky="ew", padx=(0, 10))
-        self.dir_entry.insert(0, self._watch_text())
-
-        ctk.CTkButton(
-            dir_input_row,
-            text="Browse",
-            width=84,
-            height=38,
-            corner_radius=8,
-            fg_color=COLOR_BUTTON_SECONDARY,
-            hover_color=COLOR_BUTTON_SECONDARY_HOVER,
-            text_color=COLOR_TEXT_PRIMARY,
-            border_width=1,
-            border_color="#263345",
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-            command=self.browse_watch_directory,
-        ).grid(row=0, column=1)
-
-        # Sorted folder
-        out_section = ctk.CTkFrame(card, fg_color="transparent")
-        out_section.pack(fill="x", padx=20, pady=(4, 12))
-        out_section.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(
-            out_section,
-            text="Sorted Folder (used when you have no matching folder of your own)",
-            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        ).grid(row=0, column=0, sticky="w", pady=(0, 6))
-        self.sorted_entry = ctk.CTkEntry(
-            out_section,
-            corner_radius=8,
-            fg_color=COLOR_INPUT_BG,
-            border_color=COLOR_CARD_BORDER,
-            text_color=COLOR_TEXT_PRIMARY,
-            height=38,
-        )
-        self.sorted_entry.grid(row=1, column=0, sticky="ew", padx=(0, 10))
-        self.sorted_entry.insert(0, str(settings.sorted_base_dir))
-        ctk.CTkButton(
-            out_section,
-            text="Browse",
-            width=84,
-            height=38,
-            corner_radius=8,
-            fg_color=COLOR_BUTTON_SECONDARY,
-            hover_color=COLOR_BUTTON_SECONDARY_HOVER,
-            text_color=COLOR_TEXT_PRIMARY,
-            border_width=1,
-            border_color="#263345",
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-            command=self.browse_sorted_directory,
-        ).grid(row=1, column=1)
-
-        # Behaviour
-        def add_switch(text: str, on: bool) -> ctk.CTkSwitch:
-            switch = ctk.CTkSwitch(card, text=text, font=ctk.CTkFont(family="Segoe UI", size=12),
-                                   text_color=COLOR_TEXT_PRIMARY, progress_color=COLOR_ACCENT)
-            switch.pack(anchor="w", padx=20, pady=(8, 0))
-            if on:
-                switch.select()
-            return switch
-
-        self.auto_switch = add_switch("Move recognized files automatically (off: everything waits for review)",
-                                      settings.auto_organize)
-        self.ocr_switch = add_switch("Read scanned PDFs and photos of documents", settings.ocr)
-
-        # Optional AI
-        self.ai_switch = add_switch(
-            "Use optional local AI (Gemma via Ollama) for documents the offline engine is unsure about",
-            settings.enable_ai)
-
-        # Gemma Model
-        model_section = ctk.CTkFrame(card, fg_color="transparent")
-        model_section.pack(fill="x", padx=20, pady=12)
-
-        ctk.CTkLabel(
-            model_section,
-            text="Gemma Model",
-            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        ).pack(anchor="w", pady=(0, 6))
-
-        self.model_entry = ctk.CTkEntry(
-            model_section,
-            corner_radius=8,
-            fg_color=COLOR_INPUT_BG,
-            border_color=COLOR_CARD_BORDER,
-            text_color=COLOR_TEXT_PRIMARY,
-            height=38,
-        )
-        self.model_entry.pack(fill="x")
-        self.model_entry.insert(0, settings.gemma_model)
-
-        # Ollama Host
-        host_section = ctk.CTkFrame(card, fg_color="transparent")
-        host_section.pack(fill="x", padx=20, pady=12)
-
-        ctk.CTkLabel(
-            host_section,
-            text="Ollama Host",
-            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        ).pack(anchor="w", pady=(0, 6))
-
-        self.host_entry = ctk.CTkEntry(
-            host_section,
-            corner_radius=8,
-            fg_color=COLOR_INPUT_BG,
-            border_color=COLOR_CARD_BORDER,
-            text_color=COLOR_TEXT_PRIMARY,
-            height=38,
-        )
-        self.host_entry.pack(fill="x")
-        self.host_entry.insert(0, settings.ollama_host)
-
-        # Save Button
-        btn_row = ctk.CTkFrame(card, fg_color="transparent")
-        btn_row.pack(fill="x", padx=20, pady=(16, 20))
-
-        save_btn = ctk.CTkButton(
-            btn_row,
-            text="Save Settings",
-            height=38,
-            corner_radius=8,
-            fg_color=COLOR_ACCENT,
-            hover_color=COLOR_ACCENT_HOVER,
-            text_color="#ffffff",
-            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-            command=self.save_settings,
-        )
-        save_btn.pack(side="right")
-        self._settings_status = ctk.CTkLabel(btn_row, text="", anchor="w", justify="left", wraplength=560,
-                                             font=ctk.CTkFont(family="Segoe UI", size=12),
-                                             text_color=COLOR_TEXT_SECONDARY)
-        self._settings_status.pack(side="left", fill="x", expand=True)
-
-        return frame
-
-    def _get_current_mode(self) -> OrganizationMode:
-        val = self._intent_mode_var.get().lower()
-        if "ai" in val:
-            return OrganizationMode.AI_DIRECTED
-        if "manual" in val:
-            return OrganizationMode.MANUAL_DESTINATION
-        return OrganizationMode.HYBRID
-
-    def _on_mode_changed(self, value: str):
-        val = value.lower()
-        if "manual" in val:
-            msg = "Manual Mode: 100% independent of AI. Files are routed directly to your chosen folder."
-        elif "ai" in val:
-            msg = "AI-Directed Mode: Automatically detects types, subjects, and dates to build folder hierarchy."
+                toggle.grid()
+                if not toggle.open:
+                    group.grid_remove()
+        if compact:
+            self._logo.grid_remove()
+            self._wordmark.grid_remove()
+            self._fold_button.grid_configure(column=0, columnspan=3, padx=12)
         else:
-            msg = "Hybrid Mode (Default): Manually chosen root takes precedence. Subfolders organized via rules/AI."
-        if hasattr(self, "_mode_guidance_label"):
-            self._mode_guidance_label.configure(text=msg)
+            self._logo.grid()
+            self._wordmark.grid()
+            self._fold_button.grid_configure(column=2, columnspan=1, padx=(0, 6))
+        self._fold_button.set(tip="Unfold the sidebar" if compact else "Fold the sidebar")
+        self._lay_out_window(self.winfo_width() / self._get_window_scaling())
 
-    def browse_manual_destination(self):
-        directory = filedialog.askdirectory(title="Select Destination Folder")
-        if directory:
-            self._manual_dest_var.set(directory)
+    def _create_header(self):
+        bar = ctk.CTkFrame(self, corner_radius=0, fg_color=ui.COLOR_BG, height=48, width=0)
+        bar.grid(row=0, column=1, sticky="ew")
+        bar.grid_propagate(False)
+        bar.grid_rowconfigure(0, weight=1)
+        bar.grid_columnconfigure(1, weight=1)
+        self._crumb_bar = ui.row(bar)
+        self._crumb_bar.grid(row=0, column=0, padx=(14, 8))
+        self._crumb_home = ui.Button(self._crumb_bar, "Workspace", self.show_overview, "ghost")
+        self._crumb_folder = ui.Button(self._crumb_bar, "", self.show_overview, "ghost")
+        self._crumb = ui.Text(self._crumb_bar, "", "strong")
+        for widget in (self._crumb_home, ui.Text(self._crumb_bar, "/", color=ui.COLOR_TEXT_SOFT),
+                       self._crumb_folder, ui.Text(self._crumb_bar, "/", color=ui.COLOR_TEXT_SOFT)):
+            widget.pack(side="left")
+        self._crumb.pack(side="left", padx=(8, 0))
 
-    # -------------------------------------------------------------------
-    # Intent & Rules Frame
-    # -------------------------------------------------------------------
+        box, self._search_entry = ui.field(bar, "search", placeholder_text="Search files")
+        box.configure(width=198)
+        box.grid(row=0, column=2, padx=(8, 8))
+        box.grid_propagate(False)
+        box.grid_rowconfigure(0, weight=1)
+        self._search_hint = ui.Text(box, "Ctrl+F", "hint", ui.COLOR_TEXT_MUTED)
+        self._search_hint.grid(row=0, column=2, padx=(0, 10))
+        self._search_clear = ui.Button(box, "", self._clear_search, "bare", "x", tip="Clear the search")
+        self._search_clear.resize(26, 26)
+        self._search_entry.bind("<KeyRelease>", lambda _e: self._on_search())
+        self._search_entry.bind("<Escape>", lambda _e: self._clear_search())
+        self._search_job = None
+        ui.Button(bar, "", self._show_help, "bare", "circle-help", tip="Help").grid(row=0, column=3, padx=(0, 14))
+        ui.line(bar).grid(row=1, column=0, columnspan=4, sticky="ew")
 
-    def _create_intent_frame(self) -> ctk.CTkFrame:
-        frame = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
+    def _page(self, title: str, subtitle: str, crumb: str | None = "") -> tuple:
+        """
+        Empty screen with its heading, and the place for its buttons. Content starts at row 2.
+        *crumb* is the icon of a line with the name of the screen, "" for the watched folder, None for no line.
+        """
+        frame = ui.row(self.main)
         frame.grid_columnconfigure(0, weight=1)
-        frame.grid_rowconfigure(3, weight=1)
-
-        header_frame = ctk.CTkFrame(frame, fg_color="transparent")
-        header_frame.grid(row=0, column=0, padx=28, pady=(24, 14), sticky="ew")
-
-        ctk.CTkLabel(
-            header_frame,
-            text="Intent & Rules Engine",
-            font=ctk.CTkFont(family="Segoe UI", size=24, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        ).pack(anchor="w")
-
-        ctk.CTkLabel(
-            header_frame,
-            text="Describe organization goals in natural language or configure reusable rules",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color=COLOR_TEXT_SECONDARY,
-            anchor="w",
-        ).pack(anchor="w", pady=(2, 0))
-
-        # Input Card
-        input_card = ctk.CTkFrame(
-            frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        input_card.grid(row=1, column=0, padx=28, pady=6, sticky="ew")
-        input_card.grid_columnconfigure(0, weight=1)
-
-        # Mode Selector
-        mode_row = ctk.CTkFrame(input_card, fg_color="transparent")
-        mode_row.pack(fill="x", padx=18, pady=(14, 4))
-
-        ctk.CTkLabel(
-            mode_row,
-            text="ORGANIZATION MODE:",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            text_color=COLOR_TEXT_MUTED,
-        ).pack(side="left", padx=(0, 14))
-
-        mode_selector = ctk.CTkSegmentedButton(
-            mode_row,
-            values=["Hybrid", "AI-Directed", "Manual Destination"],
-            variable=self._intent_mode_var,
-            command=self._on_mode_changed,
-            selected_color=COLOR_ACCENT,
-            selected_hover_color=COLOR_ACCENT_HOVER,
-            unselected_color=COLOR_BUTTON_SECONDARY,
-            unselected_hover_color=COLOR_BUTTON_SECONDARY_HOVER,
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-        )
-        mode_selector.pack(side="left")
-
-        # Mode Guidance Label
-        self._mode_guidance_label = ctk.CTkLabel(
-            input_card,
-            text="Hybrid Mode (Default): Manually chosen root takes precedence. Subfolders organized via rules/AI.",
-            font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color=COLOR_TEXT_MUTED,
-            anchor="w",
-        )
-        self._mode_guidance_label.pack(fill="x", padx=18, pady=(2, 6))
-
-        # Engine Status Banner
-        self._engine_status_label = ctk.CTkLabel(
-            input_card,
-            text="⚡ Offline engine active",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            text_color="#f59e0b",
-            anchor="w",
-        )
-        self._engine_status_label.pack(fill="x", padx=18, pady=(0, 6))
-
-        # Instruction Entry
-        instr_row = ctk.CTkFrame(input_card, fg_color="transparent")
-        instr_row.pack(fill="x", padx=18, pady=6)
-        instr_row.grid_columnconfigure(0, weight=1)
-
-        ctk.CTkLabel(
-            instr_row,
-            text="NATURAL-LANGUAGE INSTRUCTION:",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            text_color=COLOR_TEXT_MUTED,
-        ).grid(row=0, column=0, sticky="w", pady=(0, 4))
-
-        self.instruction_entry = ctk.CTkEntry(
-            instr_row,
-            textvariable=self._instruction_var,
-            placeholder_text="e.g. Move all examination papers from the 2026 academic year into this folder. Organize them by subject.",
-            corner_radius=8,
-            fg_color=COLOR_INPUT_BG,
-            border_color=COLOR_CARD_BORDER,
-            text_color=COLOR_TEXT_PRIMARY,
-            height=38,
-        )
-        self.instruction_entry.grid(row=1, column=0, sticky="ew")
-
-        # Destination Folder Row
-        dest_row = ctk.CTkFrame(input_card, fg_color="transparent")
-        dest_row.pack(fill="x", padx=18, pady=6)
-        dest_row.grid_columnconfigure(0, weight=1)
-
-        ctk.CTkLabel(
-            dest_row,
-            text="DESTINATION FOLDER (Manual / Hybrid Root):",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            text_color=COLOR_TEXT_MUTED,
-        ).grid(row=0, column=0, sticky="w", pady=(0, 4))
-
-        dest_input_box = ctk.CTkFrame(dest_row, fg_color="transparent")
-        dest_input_box.grid(row=1, column=0, sticky="ew")
-        dest_input_box.grid_columnconfigure(0, weight=1)
-
-        self.manual_dest_entry = ctk.CTkEntry(
-            dest_input_box,
-            textvariable=self._manual_dest_var,
-            corner_radius=8,
-            fg_color=COLOR_INPUT_BG,
-            border_color=COLOR_CARD_BORDER,
-            text_color=COLOR_TEXT_PRIMARY,
-            height=36,
-        )
-        self.manual_dest_entry.grid(row=0, column=0, sticky="ew", padx=(0, 8))
-
-        ctk.CTkButton(
-            dest_input_box,
-            text="Browse",
-            width=76,
-            height=36,
-            corner_radius=8,
-            fg_color=COLOR_BUTTON_SECONDARY,
-            hover_color=COLOR_BUTTON_SECONDARY_HOVER,
-            text_color=COLOR_TEXT_PRIMARY,
-            command=self.browse_manual_destination,
-        ).grid(row=0, column=1)
-
-        # Buttons Row
-        action_bar = ctk.CTkFrame(input_card, fg_color="transparent")
-        action_bar.pack(fill="x", padx=18, pady=(10, 14))
-
-        ctk.CTkButton(
-            action_bar,
-            text="✨ Save as Reusable Rule",
-            height=36,
-            corner_radius=8,
-            fg_color=COLOR_ACCENT,
-            hover_color=COLOR_ACCENT_HOVER,
-            text_color="#ffffff",
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-            command=self._save_rule_from_ui,
-        ).pack(side="left", padx=(0, 10))
-
-        ctk.CTkButton(
-            action_bar,
-            text="🔍 Generate Preview Plan",
-            height=36,
-            corner_radius=8,
-            fg_color=COLOR_BUTTON_SECONDARY,
-            hover_color=COLOR_BUTTON_SECONDARY_HOVER,
-            text_color=COLOR_TEXT_PRIMARY,
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-            command=self._generate_plan_from_ui,
-        ).pack(side="left")
-
-        self.rule_status_label = ctk.CTkLabel(
-            action_bar,
-            textvariable=self._rule_status_var,
-            font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color=COLOR_ACCENT_LIGHT,
-        )
-        self.rule_status_label.pack(side="left", padx=14)
-
-        # Saved Rules Header
-        rules_header = ctk.CTkFrame(frame, fg_color="transparent")
-        rules_header.grid(row=2, column=0, padx=28, pady=(12, 4), sticky="ew")
-
-        ctk.CTkLabel(
-            rules_header,
-            text="Saved Rules",
-            font=ctk.CTkFont(family="Segoe UI", size=16, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-        ).pack(side="left")
-
-        self._rules_scroll = ctk.CTkScrollableFrame(
-            frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        self._rules_scroll.grid(row=3, column=0, padx=28, pady=(0, 18), sticky="nsew")
-        self._rules_scroll.grid_columnconfigure(0, weight=1)
-
-        return frame
-
-    # -------------------------------------------------------------------
-    # Organization Preview Frame
-    # -------------------------------------------------------------------
-
-    def _create_preview_frame(self) -> ctk.CTkFrame:
-        frame = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
-        frame.grid_columnconfigure(0, weight=1)
-        frame.grid_rowconfigure(2, weight=1)
-
-        header_frame = ctk.CTkFrame(frame, fg_color="transparent")
-        header_frame.grid(row=0, column=0, padx=28, pady=(24, 12), sticky="ew")
-
-        ctk.CTkLabel(
-            header_frame,
-            text="Organization Preview",
-            font=ctk.CTkFont(family="Segoe UI", size=24, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        ).pack(anchor="w")
-
-        ctk.CTkLabel(
-            header_frame,
-            text="Review and approve proposed file movements before execution. No files are moved without approval.",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color=COLOR_TEXT_SECONDARY,
-            anchor="w",
-        ).pack(anchor="w", pady=(2, 0))
-
-        # Action Bar Card
-        action_card = ctk.CTkFrame(
-            frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        action_card.grid(row=1, column=0, padx=28, pady=6, sticky="ew")
-
-        action_card_inner = ctk.CTkFrame(action_card, fg_color="transparent")
-        action_card_inner.pack(fill="x", padx=16, pady=10)
-
-        ctk.CTkButton(
-            action_card_inner,
-            text="✓ Approve All",
-            height=34,
-            corner_radius=8,
-            fg_color=COLOR_ACCENT,
-            hover_color=COLOR_ACCENT_HOVER,
-            text_color="#ffffff",
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-            command=self._approve_all_plan_items,
-        ).pack(side="left", padx=(0, 10))
-
-        ctk.CTkButton(
-            action_card_inner,
-            text="▶ Execute Approved Batch",
-            height=34,
-            corner_radius=8,
-            fg_color="#0284c7",
-            hover_color="#0369a1",
-            text_color="#ffffff",
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-            command=self._execute_plan_batch,
-        ).pack(side="left", padx=(0, 10))
-
-        ctk.CTkButton(
-            action_card_inner,
-            text="✕ Cancel Plan",
-            height=34,
-            corner_radius=8,
-            fg_color=COLOR_BUTTON_SECONDARY,
-            hover_color=COLOR_BUTTON_SECONDARY_HOVER,
-            text_color=COLOR_TEXT_PRIMARY,
-            command=self._clear_plan,
-        ).pack(side="left")
-
-        self._plan_summary_label = ctk.CTkLabel(
-            action_card_inner,
-            text="(No active plan. Generate one from Intent & Rules or pick files)",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color=COLOR_TEXT_MUTED,
-        )
-        self._plan_summary_label.pack(side="right", padx=10)
-
-        # Plan Items Scrollable Frame
-        self._preview_scroll = ctk.CTkScrollableFrame(
-            frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        self._preview_scroll.grid(row=2, column=0, padx=28, pady=(6, 18), sticky="nsew")
-        self._preview_scroll.grid_columnconfigure(0, weight=1)
-
-        return frame
-
-    # -------------------------------------------------------------------
-    # Operation History Frame
-    # -------------------------------------------------------------------
-
-    def _create_history_frame(self) -> ctk.CTkFrame:
-        frame = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
-        frame.grid_columnconfigure(0, weight=1)
-        frame.grid_rowconfigure(2, weight=1)
-
-        header_frame = ctk.CTkFrame(frame, fg_color="transparent")
-        header_frame.grid(row=0, column=0, padx=28, pady=(24, 12), sticky="ew")
-
-        ctk.CTkLabel(
-            header_frame,
-            text="Operation History & Undo",
-            font=ctk.CTkFont(family="Segoe UI", size=24, weight="bold"),
-            text_color=COLOR_TEXT_PRIMARY,
-            anchor="w",
-        ).pack(anchor="w")
-
-        ctk.CTkLabel(
-            header_frame,
-            text="Audit trail of executed file movements. Revert moves safely with one click.",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color=COLOR_TEXT_SECONDARY,
-            anchor="w",
-        ).pack(anchor="w", pady=(2, 0))
-
-        # Top Bar
-        top_bar = ctk.CTkFrame(frame, fg_color="transparent")
-        top_bar.grid(row=1, column=0, padx=28, pady=4, sticky="ew")
-
-        ctk.CTkButton(
-            top_bar,
-            text="🔄 Refresh History",
-            width=120,
-            height=32,
-            corner_radius=8,
-            fg_color=COLOR_BUTTON_SECONDARY,
-            hover_color=COLOR_BUTTON_SECONDARY_HOVER,
-            text_color=COLOR_TEXT_PRIMARY,
-            command=self._refresh_history_list,
-        ).pack(side="left")
-
-        self._history_scroll = ctk.CTkScrollableFrame(
-            frame,
-            corner_radius=14,
-            fg_color=COLOR_CARD_BG,
-            border_width=1,
-            border_color=COLOR_CARD_BORDER,
-        )
-        self._history_scroll.grid(row=2, column=0, padx=28, pady=(6, 18), sticky="nsew")
-        self._history_scroll.grid_columnconfigure(0, weight=1)
-
-        return frame
-
-    # -------------------------------------------------------------------
-    # Intent Callbacks & Handlers
-    # -------------------------------------------------------------------
-
-    def _save_rule_from_ui(self):
-        instr = self._instruction_var.get().strip()
-        if not instr:
-            self._rule_status_var.set("Please enter an instruction.")
-            return
-
-        # The destination box starts out as the general sorted folder; only a folder the user
-        # picked there should become part of the rule.
-        chosen = self._manual_dest_var.get().strip()
-        default = chosen if chosen and Path(chosen) != Path(settings.sorted_base_dir) else None
-        rule, clarification = self.engine.add_instruction(instr, default_destination=default)
-        if clarification or not rule:
-            self._rule_status_var.set(clarification or "Instruction was ambiguous.")
-            return
-
-        self._rule_status_var.set(f"Saved rule: '{rule.rule_name}'")
-        self._refresh_rules_list()
-
-    def _generate_plan_from_ui(self):
-        """Scan watched directories or prompt user for files, then build preview plan."""
-        watch_dirs = list(settings.watched_dirs)
-        files_to_plan: list[Path] = []
-        for wd in watch_dirs:
-            if wd.exists():
-                for f in wd.iterdir():
-                    if f.is_file() and f.suffix.lower() in _SUPPORTED_EXTS:
-                        files_to_plan.append(f)
-
-        if not files_to_plan:
-            # Let user select files
-            chosen = filedialog.askopenfilenames(
-                title="Select Files to Organize",
-                filetypes=[("Documents", " ".join(f"*{e}" for e in sorted(_SUPPORTED_EXTS))), ("All Files", "*.*")],
-            )
-            if chosen:
-                files_to_plan = [Path(p) for p in chosen]
-
-        if not files_to_plan:
-            self._rule_status_var.set("No files found to organize.")
-            return
-
-        mode = self._get_current_mode()
-        instr = self._instruction_var.get().strip()
-        manual_dest = self._manual_dest_var.get().strip() or None
-        if manual_dest and mode != OrganizationMode.MANUAL_DESTINATION and Path(manual_dest) == Path(settings.sorted_base_dir):
-            manual_dest = None  # untouched default: let rules and existing folders decide
-
-        self._rule_status_var.set(f"Analyzing {len(files_to_plan)} file(s)...")
-
-        def plan_worker():
-            try:
-                plan = self.planner.create_plan(
-                    file_paths=files_to_plan,
-                    mode=mode,
-                    instruction=instr,
-                    manual_destination=manual_dest,
-                )
-                self.after(0, self._on_plan_created, plan)
-            except Exception as exc:
-                self.after(0, self._rule_status_var.set, f"Plan creation failed: {exc}")
-
-        threading.Thread(target=plan_worker, daemon=True).start()
-
-    def _on_plan_created(self, plan: OrganizationPlan):
-        self._current_plan = plan
-        self._rule_status_var.set(plan.clarification or f"Plan created: {plan.total_count} file(s).")
-        self.show_preview()
-
-    def _refresh_rules_list(self):
-        for widget in self._rules_scroll.winfo_children():
-            widget.destroy()
-
-        rules = self.rule_manager.get_all_rules()
-        if not rules:
-            ctk.CTkLabel(
-                self._rules_scroll,
-                text="(No saved rules yet. Enter an instruction above to create one.)",
-                font=ctk.CTkFont(family="Segoe UI", size=13),
-                text_color=COLOR_TEXT_MUTED,
-            ).pack(padx=16, pady=24)
-            return
-
-        for r in rules:
-            row = ctk.CTkFrame(
-                self._rules_scroll,
-                corner_radius=10,
-                fg_color=COLOR_INPUT_BG,
-                border_width=1,
-                border_color=COLOR_CARD_BORDER,
-            )
-            row.pack(fill="x", padx=6, pady=4)
-            row.grid_columnconfigure(1, weight=1)
-
-            # Toggle switch
-            switch_var = ctk.BooleanVar(value=r.enabled)
-            switch = ctk.CTkSwitch(
-                row,
-                text="",
-                variable=switch_var,
-                width=42,
-                command=lambda rule_id=r.id, var=switch_var: self.rule_manager.set_rule_enabled(rule_id, var.get()),
-            )
-            switch.grid(row=0, column=0, padx=(12, 8), pady=10)
-
-            # Info
-            info_frame = ctk.CTkFrame(row, fg_color="transparent")
-            info_frame.grid(row=0, column=1, padx=4, pady=10, sticky="w")
-
-            ctk.CTkLabel(
-                info_frame,
-                text=r.rule_name,
-                font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-                text_color=COLOR_TEXT_PRIMARY,
-            ).pack(anchor="w")
-
-            conds = []
-            if r.conditions.document_types:
-                conds.append(f"Types: {', '.join(r.conditions.document_types)}")
-            if r.conditions.subjects:
-                conds.append(f"Subject: {', '.join(r.conditions.subjects)}")
-            if r.conditions.academic_year:
-                conds.append(f"Year: {r.conditions.academic_year}")
-            if r.destination.root:
-                conds.append(f"Destination: {r.destination.root}")
-            if r.destination.group_by:
-                conds.append(f"Group by: {', '.join(r.destination.group_by)}")
-
-            ctk.CTkLabel(
-                info_frame,
-                text=" | ".join(conds) if conds else "General matching rule",
-                font=ctk.CTkFont(family="Segoe UI", size=11),
-                text_color=COLOR_TEXT_MUTED,
-            ).pack(anchor="w")
-
-            # Delete button
-            ctk.CTkButton(
-                row,
-                text="✕ Delete",
-                width=76,
-                height=30,
-                corner_radius=8,
-                fg_color="#331414",
-                hover_color="#4d1a1a",
-                text_color="#f87171",
-                command=lambda rule_id=r.id: (self.rule_manager.delete_rule(rule_id), self._refresh_rules_list()),
-            ).grid(row=0, column=2, padx=(8, 14), pady=10)
-
-    def _refresh_preview_list(self):
-        for widget in self._preview_scroll.winfo_children():
-            widget.destroy()
-
-        if not self._current_plan or not self._current_plan.items:
-            self._plan_summary_label.configure(text="(No active plan)")
-            ctk.CTkLabel(
-                self._preview_scroll,
-                text="(No files in preview. Generate a preview plan from 'Intent & Rules'.)",
-                font=ctk.CTkFont(family="Segoe UI", size=13),
-                text_color=COLOR_TEXT_MUTED,
-            ).pack(padx=16, pady=24)
-            return
-
-        total = self._current_plan.total_count
-        approved = self._current_plan.approved_count
-        self._plan_summary_label.configure(text=f"Total: {total} | Approved: {approved} | Rejected: {self._current_plan.rejected_count}")
-
-        for item in self._current_plan.items:
-            card = ctk.CTkFrame(
-                self._preview_scroll,
-                corner_radius=12,
-                fg_color=COLOR_INPUT_BG,
-                border_width=1,
-                border_color=COLOR_ACCENT_BORDER if item.status == PlanItemStatus.APPROVED else COLOR_CARD_BORDER,
-            )
-            card.pack(fill="x", padx=6, pady=5)
-            card.grid_columnconfigure(0, weight=1)
-
-            top_row = ctk.CTkFrame(card, fg_color="transparent")
-            top_row.pack(fill="x", padx=14, pady=(10, 4))
-
-            ctk.CTkLabel(
-                top_row,
-                text=f"📄 {item.original_filename}",
-                font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-                text_color=COLOR_TEXT_PRIMARY,
-            ).pack(side="left")
-
-            status_color = "#34d399" if item.status == PlanItemStatus.APPROVED else ("#f87171" if item.status == PlanItemStatus.REJECTED else "#fbbf24")
-            ctk.CTkLabel(
-                top_row,
-                text=f"[{item.status.value.upper()}]",
-                font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-                text_color=status_color,
-            ).pack(side="right")
-
-            # Routing details
-            mid_row = ctk.CTkFrame(card, fg_color="transparent")
-            mid_row.pack(fill="x", padx=14, pady=2)
-
-            details_text = f"Type: {item.detected_document_type}"
-            if item.detected_subject:
-                details_text += f" | Subject: {item.detected_subject}"
-            if item.detected_academic_year:
-                details_text += f" | Year: {item.detected_academic_year}"
-            details_text += f" | Conf: {item.confidence:.0%}"
-
-            ctk.CTkLabel(
-                mid_row,
-                text=details_text,
-                font=ctk.CTkFont(family="Segoe UI", size=11),
-                text_color=COLOR_TEXT_SECONDARY,
-            ).pack(anchor="w")
-
-            ctk.CTkLabel(
-                mid_row,
-                text=f"Target: {item.proposed_destination} / {item.proposed_filename}",
-                font=ctk.CTkFont(family="Consolas", size=11),
-                text_color=COLOR_ACCENT_LIGHT,
-            ).pack(anchor="w", pady=(2, 0))
-
-            if item.warnings:
-                ctk.CTkLabel(
-                    mid_row,
-                    text=f"⚠️ {'; '.join(item.warnings)}",
-                    font=ctk.CTkFont(family="Segoe UI", size=10),
-                    text_color="#fbbf24",
-                ).pack(anchor="w", pady=(2, 0))
-
-            # Buttons
-            btn_row = ctk.CTkFrame(card, fg_color="transparent")
-            btn_row.pack(fill="x", padx=14, pady=(6, 10))
-
-            ctk.CTkButton(
-                btn_row,
-                text="Approve",
-                width=76,
-                height=28,
-                corner_radius=6,
-                fg_color=COLOR_ACCENT,
-                hover_color=COLOR_ACCENT_HOVER,
-                text_color="#ffffff",
-                command=lambda it=item: self._approve_plan_item(it),
-            ).pack(side="left", padx=(0, 8))
-
-            ctk.CTkButton(
-                btn_row,
-                text="Reject",
-                width=76,
-                height=28,
-                corner_radius=6,
-                fg_color="#331414",
-                hover_color="#4d1a1a",
-                text_color="#f87171",
-                command=lambda it=item: self._reject_plan_item(it),
-            ).pack(side="left", padx=(0, 8))
-
-            ctk.CTkButton(
-                btn_row,
-                text="Edit Target",
-                width=88,
-                height=28,
-                corner_radius=6,
-                fg_color=COLOR_BUTTON_SECONDARY,
-                hover_color=COLOR_BUTTON_SECONDARY_HOVER,
-                text_color=COLOR_TEXT_PRIMARY,
-                command=lambda it=item: self._edit_item_destination(it),
-            ).pack(side="left")
-
-    def _approve_plan_item(self, item: OrganizationPlanItem):
-        item.status = PlanItemStatus.APPROVED
-        self._refresh_preview_list()
-
-    def _reject_plan_item(self, item: OrganizationPlanItem):
-        item.status = PlanItemStatus.REJECTED
-        self._refresh_preview_list()
-
-    def _edit_item_destination(self, item: OrganizationPlanItem):
-        new_dir = filedialog.askdirectory(title=f"New destination for {item.original_filename}")
-        if new_dir:
-            item.proposed_destination = Path(new_dir)
-            self._refresh_preview_list()
-
-    def _approve_all_plan_items(self):
-        if self._current_plan:
-            for it in self._current_plan.items:
-                it.status = PlanItemStatus.APPROVED
-            self._refresh_preview_list()
-
-    def _clear_plan(self):
-        self._current_plan = None
-        self._refresh_preview_list()
-
-    def _execute_plan_batch(self):
-        if not self._current_plan:
-            return
-
-        plan = self._current_plan
-
-        def worker():
-            s_cnt, f_cnt, errs = self.executor.execute_plan(plan, only_approved=True)
-            self.after(0, self._on_batch_executed, s_cnt, f_cnt, errs)
-
-        threading.Thread(target=worker, daemon=True).start()
-
-    def _on_batch_executed(self, success_cnt: int, fail_cnt: int, errors: list[str]):
-        self._processed_count += success_cnt
-        self._processed_var.set(str(self._processed_count))
-        self._log_raw(f"[Batch Execute] Success: {success_cnt}, Failed: {fail_cnt}\n")
-        self._refresh_preview_list()
-        self._refresh_history_list()
-        self.show_history()
-
-    def _refresh_history_list(self):
-        for widget in self._history_scroll.winfo_children():
-            widget.destroy()
-
-        records = self.history_manager.get_records()
-        if not records:
-            ctk.CTkLabel(
-                self._history_scroll,
-                text="(No executed operations in history.)",
-                font=ctk.CTkFont(family="Segoe UI", size=13),
-                text_color=COLOR_TEXT_MUTED,
-            ).pack(padx=16, pady=24)
-            return
-
-        for r in records:
-            card = ctk.CTkFrame(
-                self._history_scroll,
-                corner_radius=10,
-                fg_color=COLOR_INPUT_BG,
-                border_width=1,
-                border_color=COLOR_CARD_BORDER,
-            )
-            card.pack(fill="x", padx=6, pady=4)
-            card.grid_columnconfigure(0, weight=1)
-
-            info_col = ctk.CTkFrame(card, fg_color="transparent")
-            info_col.grid(row=0, column=0, padx=12, pady=10, sticky="w")
-
-            time_str = r.timestamp.split("T")[0] + " " + r.timestamp.split("T")[1][:8] if "T" in r.timestamp else r.timestamp
-            ctk.CTkLabel(
-                info_col,
-                text=f"[{time_str}] {Path(r.original_path).name} → {Path(r.destination_path).parent.name}",
-                font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-                text_color=COLOR_TEXT_PRIMARY,
-            ).pack(anchor="w")
-
-            status_txt = f"Status: {r.status.upper()} | Mode: {r.mode}"
-            if r.rule_name:
-                status_txt += f" | Rule: {r.rule_name}"
-            ctk.CTkLabel(
-                info_col,
-                text=status_txt,
-                font=ctk.CTkFont(family="Segoe UI", size=11),
-                text_color=COLOR_TEXT_MUTED,
-            ).pack(anchor="w")
-
-            if r.can_undo and r.status == "success":
-                ctk.CTkButton(
-                    card,
-                    text="↩ Undo Move",
-                    width=90,
-                    height=28,
-                    corner_radius=6,
-                    fg_color=COLOR_BUTTON_SECONDARY,
-                    hover_color=COLOR_BUTTON_SECONDARY_HOVER,
-                    text_color=COLOR_ACCENT_LIGHT,
-                    command=lambda op_id=r.operation_id: self._undo_operation(op_id),
-                ).grid(row=0, column=2, padx=12, pady=10)
-
-    def _undo_operation(self, op_id: str):
-        success, msg = self.engine.undo(op_id)
-        self._log_raw(f"[Undo] {msg}\n")
-        self._refresh_history_list()
-
-    # -------------------------------------------------------------------
-    # Settings callbacks
-    # -------------------------------------------------------------------
-
-    def browse_watch_directory(self):
-        """Open native folder picker to choose a watched directory."""
-        directory = filedialog.askdirectory(title="Select Watched Directory")
-        if directory:
-            self._set_entry(self.dir_entry, directory)
-
-    def browse_sorted_directory(self):
-        directory = filedialog.askdirectory(title="Select Sorted Folder")
-        if directory:
-            self._set_entry(self.sorted_entry, directory)
-
-    @staticmethod
-    def _set_entry(entry, text: str):
-        entry.delete(0, "end")
-        entry.insert(0, text)
-
-    @staticmethod
-    def _watched_name() -> str:
-        names = sorted(d.name for d in settings.watched_dirs)
-        return f"📁  {names[0] if names else 'Downloads'}" + (f" +{len(names) - 1}" if len(names) > 1 else "")
-
-    @staticmethod
-    def _watch_text() -> str:
-        return "; ".join(sorted(str(d) for d in settings.watched_dirs))
-
-    def save_settings(self):
-        """Validate, remember for the next launch, and apply to the running engine."""
-        changes = {
-            "enable_ai": bool(self.ai_switch.get()),
-            "auto_organize": bool(self.auto_switch.get()),
-            "ocr": bool(self.ocr_switch.get()),
-            "gemma_model": self.model_entry.get(),
-            "ollama_host": self.host_entry.get(),
-            "sorted_base_dir": self.sorted_entry.get(),
-        }
-        folders = [d.strip() for d in self.dir_entry.get().split(";") if d.strip()]
-        if not folders:
-            changes["watch_dirs"] = None  # back to detecting the browsers' folders
-        elif self.dir_entry.get().strip() != self._watch_text():
-            changes["watch_dirs"] = folders  # untouched text keeps automatic detection
-        # Only what differs, so an untouched value is not frozen into the settings file
-        changes = {k: v for k, v in changes.items() if k == "watch_dirs" or v != self._as_shown(k)}
-        old_sorted = str(settings.sorted_base_dir)
-        try:
-            settings.save(**changes)
-        except (ValueError, OSError) as exc:
-            errors = getattr(exc, "errors", None)
-            reason = "; ".join(e["msg"] for e in errors()) if callable(errors) else str(exc)
-            self._settings_status.configure(text=f"Not saved: {reason}", text_color="#f87171")
-            return
-        if self._manual_dest_var.get() == old_sorted:
-            self._manual_dest_var.set(str(settings.sorted_base_dir))
-        self._set_entry(self.dir_entry, self._watch_text())
-        self._watched_name_var.set(self._watched_name())
-
-        overridden = sorted({v for k in changes if (v := settings.env_override(k))})
-        note = f" At the next launch {', '.join(overridden)} will take precedence." if overridden else ""
-        self._settings_status.configure(text=f"Settings saved.{note}", text_color=COLOR_ACCENT_LIGHT)
-        self._log_raw(f"[Settings] Saved: {', '.join(changes) or 'nothing changed'}\n")
-        # Off the Tk thread: waiting for the old watcher must never freeze the window
-        threading.Thread(target=self._apply_settings_worker, daemon=True).start()
-
-    @staticmethod
-    def _as_shown(name: str):
-        value = getattr(settings, name)
-        return str(value) if isinstance(value, Path) else value
-
-    def _apply_settings_worker(self):
-        try:
-            self.engine.apply_settings()
-            message = f"[Settings] Watching: {self._watch_text()}\n"
-        except Exception as exc:
-            message = f"[Settings] Could not restart watching: {exc}\n"
-        if not self._is_shutting_down:
-            self.after(0, self._log_raw, message)
-
-    # -------------------------------------------------------------------
-    # Navigation
-    # -------------------------------------------------------------------
-
-    def hide_all_frames(self):
-        for frame in self.frames.values():
-            frame.grid_forget()
-
-    def show_dashboard(self):
-        self.hide_all_frames()
-        self._set_active_nav(self.dashboard_button)
-        self.dashboard_frame.grid(row=0, column=1, sticky="nsew")
-
-    def show_watched(self):
-        self.hide_all_frames()
-        self._set_active_nav(self.watched_button)
-        self.watched_frame.grid(row=0, column=1, sticky="nsew")
+        if crumb is not None:
+            holder = ui.row(frame)
+            holder.grid(row=0, column=0, sticky="w", pady=(10, 0))
+            ui.Icon(holder, crumb or "folder", size=18).pack(side="left", padx=(1, 8))
+            name = ui.Text(holder, title)
+            name.pack(side="left")
+            if not crumb:
+                self._folder_labels.append(name)
+                ui.Text(holder, "•", "hint", ui.COLOR_TEXT_MUTED).pack(side="left", padx=9)
+                ui.Text(holder, "Local folder", "label", ui.COLOR_TEXT_SOFT).pack(side="left")
+        heading = ui.row(frame)
+        heading.grid(row=1, column=0, sticky="ew", pady=(13 if crumb is not None else 16, 19))
+        heading.grid_columnconfigure(0, weight=1)
+        ui.Text(heading, title, "title").grid(row=0, column=0, sticky="ew")
+        ui.Text(heading, subtitle, color=ui.COLOR_TEXT_SOFT).grid(row=1, column=0, sticky="ew")
+        actions = ui.row(heading)
+        actions.grid(row=0, column=1, rowspan=2, padx=(16, 0))
+        return frame, actions
+
+    def _review_button(self, parent) -> ui.Button:
+        """'Review 2 files', kept up to date by _update_counters."""
+        button = ui.Button(parent, "", self.show_review, "primary")
+        self._review_buttons.append(button)
+        return button
+
+    def _show(self, name: str):
+        if name == "Settings" and self._search_text():
+            self._clear_search()
+        previous = self.frames.get(self._current_page)
+        self._current_page = name
+        if name in self._refreshers:
+            self._refreshers[name]()
+        if previous is not None and previous is not self.frames[name]:
+            previous.grid_forget()
+        for other, item in self._nav.items():
+            item.set(selected=other == name)
+        self._crumb.configure(text=name)
+        self.frames[name].grid(row=0, column=0, sticky="nsew")
+
+    def show_overview(self):
+        self._show("Overview")
 
     def show_review(self):
-        self.hide_all_frames()
-        self._set_active_nav(self.review_button)
-        self.review_frame.grid(row=0, column=1, sticky="nsew")
+        self._show("Review queue")
+        self.after(10, lambda: self._current_page == "Review queue" and self._queue.table.focus_set())
 
-    def show_settings(self):
-        self.hide_all_frames()
-        self._set_active_nav(self.settings_button)
-        self.settings_frame.grid(row=0, column=1, sticky="nsew")
-
-    def show_intent(self):
-        self.hide_all_frames()
-        self._set_active_nav(self.intent_button)
-        self._refresh_rules_list()
-        self.intent_frame.grid(row=0, column=1, sticky="nsew")
+    def show_rules(self):
+        self._show("Rules")
 
     def show_preview(self):
-        self.hide_all_frames()
-        self._set_active_nav(self.preview_button)
-        self._refresh_preview_list()
-        self.preview_frame.grid(row=0, column=1, sticky="nsew")
+        self._show("Preview plan")
 
     def show_history(self):
-        self.hide_all_frames()
-        self._set_active_nav(self.history_button)
-        self._refresh_history_list()
-        self.history_frame.grid(row=0, column=1, sticky="nsew")
+        self._show("History & undo")
 
-    def change_appearance_mode_event(self, new_appearance_mode: str):
-        ctk.set_appearance_mode(new_appearance_mode)
+    def show_activity(self):
+        self._show("Activity log")
+
+    def show_settings(self):
+        self._show("Settings")
+
+    def _refresh_page(self):
+        """Draw the open screen again."""
+        if self._current_page in self._refreshers:
+            self._refreshers[self._current_page]()
+
+    def _touch(self, *pages: str):
+        """Something on these pages changed. Refreshes once for a burst, and only the page that is open."""
+        if self._current_page not in pages or self._current_page in self._pages_to_refresh:
+            return  # opening a page draws it anyway
+        page = self._current_page
+
+        def run_once():
+            self._pages_to_refresh.discard(page)
+            if page == self._current_page:
+                self._refreshers[page]()
+
+        self._pages_to_refresh.add(page)
+        self.after(80, run_once)
+
+    # -- search --------------------------------------------------------------------
+    def _search_text(self) -> str:
+        return self._search_var.get()
+
+    def _matches(self, *names: str) -> bool:
+        wanted = self._search_var.get()
+        return not wanted or any(wanted in name.lower() for name in names)
+
+    def _focus_search(self):
+        self._search_entry.focus_set()
+        self._search_entry.select_range(0, "end")
+        return "break"
+
+    def _clear_search(self):
+        self._search_entry.delete(0, "end")
+        self._on_search(now=True)
+
+    def _on_search(self, now: bool = False):
+        if self._search_job:
+            self.after_cancel(self._search_job)
+        self._search_job = self.after(1 if now else 150, self._search)
+
+    def _search(self):
+        self._search_job = None
+        text = self._search_entry.get().strip().lower()
+        if text == self._search_var.get():
+            return
+        self._search_var.set(text)
+        if text:
+            self._search_hint.grid_forget()
+            self._search_clear.grid(row=0, column=2, padx=(0, 4))
+        else:
+            self._search_clear.grid_forget()
+            self._search_hint.grid(row=0, column=2, padx=(0, 10))
+        if text and self._current_page in ("Rules", "Settings"):
+            self._show("Overview")  # these two list no files
+        else:
+            self._refresh_page()
+
+    # -- theme ---------------------------------------------------------------------
+    def _open_theme_menu(self):
+        ui.popup_menu(self._theme_item, [(text, lambda v=value: self.change_theme(v)) for value, (text, _) in _THEMES.items()],
+                      _THEMES[settings.theme][0])
+
+    def change_theme(self, theme: str):
+        """Apply to the whole window now, and remember for the next launch."""
+        ctk.set_appearance_mode(theme)
+        text, icon = _THEMES[theme]
+        self._theme_item.set(text=text, icon=icon)
+        try:
+            settings.save(theme=theme)
+        except OSError as exc:
+            settings.theme = theme
+            self._toast(f"The theme could not be saved: {exc}", error=True)
+
+    # -- short messages ------------------------------------------------------------
+    def _toast(self, text: str, error: bool = False):
+        """Answer to a click, shown at the bottom of the screen for a few seconds."""
+        self._hide_toast()
+        self._toast_box = box = ui.panel(self.main)
+        limit = max(240, self.main.winfo_width() / self._get_window_scaling() - 120)
+        message = ui.Text(box, text, color=ui.COLOR_ERROR if error else ui.COLOR_TEXT, icon="triangle-alert" if error else "check")
+        if message.cget("width") > limit:
+            message.resize(width=limit)
+        message.pack(padx=14, pady=10)
+        box.place(relx=0.5, rely=1, y=-20, anchor="s")
+        box.lift()
+        self._toast_job = self.after(8000 if error else 4000, self._hide_toast)
+
+    def _hide_toast(self):
+        if self._toast_job:
+            self.after_cancel(self._toast_job)
+        if self._toast_box is not None:
+            self._toast_box.destroy()
+        self._toast_box = self._toast_job = None
 
     # -------------------------------------------------------------------
-    # Model status polling
-    # -------------------------------------------------------------------
-
-    def check_model_status_thread(self):
-        def update_ui(status_text: str, label_color: str, engine_text: str):
-            if getattr(self, "_is_shutting_down", False):
-                return
-            try:
-                self.model_status_var.set(status_text)
-                if hasattr(self, "model_status_label") and self.model_status_label.winfo_exists():
-                    self.model_status_label.configure(text_color=label_color)
-                if hasattr(self, "_engine_status_label") and self._engine_status_label.winfo_exists():
-                    self._engine_status_label.configure(text=engine_text, text_color=label_color)
-            except Exception:
-                pass
-
-        def check_status():
-            if getattr(self, "_is_shutting_down", False):
-                return
-            colors = {"gemma_active": COLOR_ACCENT_LIGHT, "model_missing": "#f59e0b", "ollama_unavailable": "#f59e0b",
-                      "deterministic": "#38bdf8", "request_failed": "#f87171"}
-            try:
-                from app.analyzer import OllamaServiceManager
-                key, label = OllamaServiceManager.engine_state()
-            except Exception:
-                key, label = "deterministic", "Deterministic Mode"
-            label_color = colors.get(key, "#38bdf8")
-            status_text = label
-            if key == "gemma_active":
-                engine_text = f"{label} - semantic classification and instruction parsing enabled."
-            elif key == "model_missing":
-                engine_text = f"Ollama is running but '{settings.gemma_model}' is not pulled. Run: ollama pull {settings.gemma_model}. Deterministic mode is active meanwhile."
-            else:
-                engine_text = f"{label}. Renaming, rules and folder matching work fully offline."
-
-            if getattr(self, "_is_shutting_down", False):
-                return
-            try:
-                self.after(0, update_ui, status_text, label_color, engine_text)
-                self.after(10000, self.check_model_status_thread)
-            except Exception:
-                pass
-
-        threading.Thread(target=check_status, daemon=True).start()
-
-    # -------------------------------------------------------------------
-    # Watcher & Event pipeline wiring
+    # Watcher and engine
     # -------------------------------------------------------------------
 
     def start_background_watcher(self):
         """Start the engine. Its callbacks arrive on worker threads and are handed to the Tk thread."""
-        def on_tk(handler):
-            def forward(*args):
-                if not getattr(self, "_is_shutting_down", False):
-                    self.after(0, handler, *args)
-            return forward
-
-        self.engine.on_event = on_tk(self._on_file_detected)
-        self.engine.on_result = on_tk(self._on_proposal)
-        self.engine.on_skipped = on_tk(self._on_file_skipped)
+        self.engine.on_event = lambda event: self._post(self._on_file_detected, event)
+        self.engine.on_result = lambda proposal: self._post(self._on_proposal, proposal)
+        self.engine.on_skipped = lambda path, reason: self._post(self._on_file_skipped, path, reason)
         try:
             self.engine.start()
         except Exception as exc:
-            self.after(0, self._log_raw, f"ERROR: Failed to start watcher: {exc}\n")
+            self._watch_error = str(exc)
+            self._log_raw(f"ERROR: Watching could not start: {exc}\n")
+
+    def check_engine_status(self):
+        """Look at the folders and the optional AI every ten seconds, without holding up the window."""
+        if getattr(self, "_status_job", None):
+            self.after_cancel(self._status_job)
+        self._status_job = self.after(10000, self.check_engine_status)
+
+        def check():
+            missing = [d for d in sorted(settings.watched_dirs) if not d.is_dir()]
+            try:
+                from app.analyzer import OllamaServiceManager
+                key, _ = OllamaServiceManager.engine_state()
+            except Exception:
+                key = "deterministic"
+            self._post(self._show_engine_status, key, missing)
+
+        threading.Thread(target=check, daemon=True).start()
+
+    def _show_engine_status(self, key: str, missing: list[Path]):
+        if missing:
+            text, dot = f"{missing[0].name} not found", ui.COLOR_ERROR
+        elif not self.engine.running:
+            text, dot = "Watching failed" if self._watch_error else "Offline engine paused", ui.COLOR_ERROR
+        else:
+            text, dot = f"Watching {self._watched_name()}", ui.COLOR_SUCCESS_DOT
+        self._status_item.set(text=text, dot=dot)
+        ai = {"deterministic": "", "gemma_active": "Ready",
+              "model_missing": f"Not installed. Run: ollama pull {settings.gemma_model}",
+              "ollama_unavailable": "The AI server cannot be reached. The offline engine is used.",
+              "request_failed": "The last request failed. The offline engine is used."}.get(key, "")
+        self._ai_status.configure(text=ai, text_color=ui.COLOR_SUCCESS if key == "gemma_active" else ui.COLOR_REVIEW)
+        if ai:
+            self._ai_status.grid(row=2, column=0, sticky="ew", pady=(2, 0))
+        else:
+            self._ai_status.grid_forget()
+        if self._current_page == "Activity log":
+            self._show_live()
+
+    def _open_status(self):
+        """The folder status leads to where it can be dealt with."""
+        if self._status_item.text.startswith("Watching ") and not self._watch_error:
+            self.show_activity()
+        else:
+            self.show_settings()
+
+    def _show_watched_name(self):
+        name = self._watched_name()
+        self._crumb_folder.set(text=name)
+        for label in self._folder_labels:
+            label.configure(text=name)
+        self._status_item.set(text=f"Watching {name}")
 
     def _on_file_detected(self, event: FileEvent):
-        self._log_raw(f"[{event.timestamp:%H:%M:%S}] Detected ({event.event_type}): {event.file_name}\n")
+        when = event.timestamp.astimezone()
+        self._arrivals[event.path] = when
+        self._add_event("Detected", "success", event.file_name, f"{words(event.event_type)} in {event.path.parent.name}", when)
 
     def _on_file_skipped(self, path: Path, reason: str):
-        self._log_raw(f"[{datetime.now():%H:%M:%S}] Skipped: {path.name} ({reason})\n")
-
-    def _update_counters(self):
-        """Dashboard counters reflect real state: pending = awaiting approval/execution, processed = executed."""
-        counts = self.proposals.counts()
-        self._pending_count = counts[PENDING] + counts[APPROVED] + counts[FAILED]
-        self._pending_var.set(str(self._pending_count))
-        self._processed_var.set(str(self._processed_count))
+        self._ignored(path)
+        self._add_event("Skipped", "neutral", path.name, reason[:1].upper() + reason[1:])
 
     def _on_proposal(self, proposal):
-        """Tk thread: show what the engine did with a file."""
-        timestamp = f"{datetime.now():%H:%M:%S}"
-        dest = proposal.destination_dir if proposal.destination_dir else "(you choose)"
-        how = f"{proposal.confidence:.0%}, " + (f"rule '{proposal.rule.rule_name}'" if proposal.rule else proposal.engine)
+        """Show what the engine did with a file."""
         if proposal.status == EXECUTED:
-            self._processed_count += 1
-            line = (f"- {timestamp} - Auto-Organized: {proposal.original_name}\n"
-                    f"  -> {proposal.executed_path.parent.name}/{proposal.executed_path.name} | {proposal.category} ({how})\n")
-            log = f"AUTO-ORGANIZED: {proposal.original_name} -> {proposal.executed_path} ({how})"
+            self._log_move(proposal.original_name, proposal.executed_path)
         elif proposal.status == FAILED:
-            line = f"- {timestamp} - Auto-Organize Failed: {proposal.original_name}\n  Error: {proposal.error}\n"
-            log = f"ERROR moving {proposal.original_name}: {proposal.error}"
+            self._add_event("Failed", "error", proposal.original_name, str(proposal.error))
         else:
-            line = (f"- {timestamp} - Review Needed: {proposal.original_name}\n"
-                    f"  -> Suggested: {proposal.proposed_name} | {proposal.category} ({how})\n"
-                    f"  Awaiting your review in Review Queue\n")
-            log = f"REVIEW NEEDED: {proposal.original_name} -> {dest}/{proposal.proposed_name} ({how})"
-        self._activity_lines.insert(0, line)
-        self._log_raw(f"[{timestamp}] {log}\n")
+            self._add_event("Needs review", "review", proposal.original_name, why_review(proposal)[0])
         self._update_counters()
-        self._refresh_dashboard_activity()
-        self._refresh_review_queue()
+        self._touch("Overview", "Review queue", "History & undo")
 
-    def _refresh_dashboard_activity(self):
-        """Rewrite the Recent Activity textbox from self._activity_lines (newest first)."""
-        self._dashboard_activity_box.configure(state="normal")
-        self._dashboard_activity_box.delete("0.0", "end")
-        for line in self._activity_lines[:10]:
-            self._dashboard_activity_box.insert("end", line)
-        self._dashboard_activity_box.configure(state="disabled")
-
-    # -- Review Queue = approval screen ------------------------------------
-
-    def _open_proposals(self):
-        return [p for p in self.proposals.items() if p.status in (PENDING, APPROVED, FAILED)]
-
-    def _refresh_review_queue(self):
-        for widget in self._review_scroll.winfo_children():
-            widget.destroy()
-        self._name_entries = {}
-        items = self._open_proposals()
-        if not items:
-            self._review_empty_label = ctk.CTkLabel(
-                self._review_scroll, text="(Nothing waiting for review)",
-                font=ctk.CTkFont(family="Segoe UI", size=13), text_color=COLOR_TEXT_MUTED)
-            self._review_empty_label.grid(row=0, column=0, padx=16, pady=24)
-            return
-        status_color = {PENDING: "#fbbf24", APPROVED: COLOR_ACCENT_LIGHT, REJECTED: COLOR_TEXT_MUTED, FAILED: "#f87171"}
-        for i, p in enumerate(items):
-            card = ctk.CTkFrame(self._review_scroll, corner_radius=12, fg_color=COLOR_CARD_BG,
-                                border_width=1, border_color=COLOR_CARD_BORDER)
-            card.grid(row=i, column=0, padx=4, pady=5, sticky="ew")
-            card.grid_columnconfigure(1, weight=1)
-            ctk.CTkLabel(card, text=f"{p.original_name}", anchor="w",
-                         font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-                         text_color=COLOR_TEXT_PRIMARY).grid(row=0, column=0, columnspan=2, padx=12, pady=(10, 2), sticky="w")
-            ctk.CTkLabel(card, text=p.status.upper(), text_color=status_color.get(p.status, COLOR_TEXT_MUTED),
-                         font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold")).grid(row=0, column=2, padx=12, sticky="e")
-
-            entry = ctk.CTkEntry(card, height=30, fg_color=COLOR_INPUT_BG)
-            entry.insert(0, p.proposed_name)
-            entry.grid(row=1, column=0, columnspan=2, padx=12, pady=2, sticky="ew")
-            entry.bind("<FocusOut>", lambda _e, pid=p.id: self._commit_name(pid))
-            entry.bind("<Return>", lambda _e, pid=p.id: self._commit_name(pid))
-            self._name_entries[p.id] = entry
-
-            dest = str(p.destination_dir) if p.destination_dir else "No destination yet - click Folder... to choose"
-            ctk.CTkLabel(card, text=f"Folder: {dest}", anchor="w", text_color=COLOR_TEXT_SECONDARY,
-                         font=ctk.CTkFont(family="Segoe UI", size=11)).grid(row=2, column=0, columnspan=3, padx=12, sticky="w")
-            detail = f"{p.category} | confidence {p.confidence:.0%} | {p.engine}"
-            if p.evidence:
-                detail += " | " + p.evidence[0]
-            ctk.CTkLabel(card, text=detail, anchor="w", justify="left", wraplength=620, text_color=COLOR_TEXT_MUTED,
-                         font=ctk.CTkFont(family="Segoe UI", size=11)).grid(row=3, column=0, columnspan=3, padx=12, sticky="w")
-            warn = " | ".join(p.warnings + ([p.error] if p.error else []))
-            if warn:
-                ctk.CTkLabel(card, text=warn, anchor="w", justify="left", wraplength=620, text_color="#fbbf24",
-                             font=ctk.CTkFont(family="Segoe UI", size=11)).grid(row=4, column=0, columnspan=3, padx=12, sticky="w")
-
-            btns = ctk.CTkFrame(card, fg_color="transparent")
-            btns.grid(row=5, column=0, columnspan=3, padx=10, pady=(6, 10), sticky="e")
-            for label, cmd, color in (
-                ("Folder...", lambda pid=p.id: self._choose_proposal_folder(pid), COLOR_BUTTON_SECONDARY),
-                ("Approve", lambda pid=p.id: self._approve_proposal(pid), COLOR_ACCENT),
-                ("Reject", lambda pid=p.id: self._reject_proposal(pid), COLOR_BUTTON_SECONDARY),
-            ):
-                ctk.CTkButton(btns, text=label, width=84, height=30, corner_radius=8, fg_color=color,
-                              command=cmd).pack(side="left", padx=4)
-
-    def _commit_name(self, pid: int):
-        entry = getattr(self, "_name_entries", {}).get(pid)
-        if entry is not None:
+    def _arrived(self, proposal) -> datetime:
+        """When a waiting file came in: when it was seen, or else what the file itself says."""
+        known = self._arrivals.get(proposal.source_path)
+        if known is None:
             try:
-                self.proposals.set_name(pid, entry.get())
-            except (KeyError, ValueError) as exc:
-                self._log_raw(f"[Review] {exc}\n")
+                stat = proposal.source_path.stat()
+                known = datetime.fromtimestamp(max(stat.st_mtime, stat.st_ctime)).astimezone()
+            except (OSError, OverflowError, ValueError):
+                known = datetime.now().astimezone()
+            self._arrivals[proposal.source_path] = known
+        return known
 
-    def _choose_proposal_folder(self, pid: int):
-        p = self.proposals.get(pid)
-        if p is None:
-            return
-        initial = str(p.destination_dir) if p.destination_dir and Path(p.destination_dir).exists() else str(Path.home())
-        chosen = filedialog.askdirectory(title=f"Where should '{p.original_name}' go?", initialdir=initial)
-        if not chosen:
-            return  # cancelled: change nothing
-        try:
-            self.proposals.set_destination(pid, chosen)
-        except (KeyError, ValueError) as exc:
-            self._log_raw(f"[Review] Invalid destination: {exc}\n")
-        self._refresh_review_queue()
+    def _ignored(self, path: Path):
+        """Count a file that arrived today but was not organized."""
+        if self._ignored_day != date.today():
+            self._ignored_day = date.today()
+            self._ignored_today.clear()
+        when = self._arrivals.get(path)
+        if when is not None and when.date() == self._ignored_day:
+            self._ignored_today.add(path)
 
-    def _approve_proposal(self, pid: int):
-        self._commit_name(pid)
-        try:
-            self.proposals.approve(pid)
-        except (KeyError, ValueError) as exc:
-            self._log_raw(f"[Review] Cannot approve: {exc}\n")
-        self._update_counters()
-        self._refresh_review_queue()
-
-    def _reject_proposal(self, pid: int):
-        try:
-            self.proposals.reject(pid)
-        except (KeyError, ValueError) as exc:
-            self._log_raw(f"[Review] {exc}\n")
-        self.engine.save_queue()
-        self._update_counters()
-        self._refresh_review_queue()
-
-    def _approve_all_proposals(self):
-        """Approve every pending suggestion that has a destination (the user still presses Execute)."""
-        for p in self.proposals.items(PENDING):
-            self._commit_name(p.id)
-        ready = [p.id for p in self.proposals.items(PENDING) if p.destination_dir is not None]
-        _done, errors = self.proposals.approve_many(ready)
-        for pid, err in errors.items():
-            self._log_raw(f"[Review] {err}\n")
-        self._update_counters()
-        self._refresh_review_queue()
-
-    def _execute_approved_proposals(self):
-        def worker():
-            ok, bad, errs = self.proposals.execute_approved()
-            self.engine.save_queue()
-            self.after(0, self._on_proposals_executed, ok, bad, errs)
-        threading.Thread(target=worker, daemon=True).start()
-
-    def _on_proposals_executed(self, ok: int, bad: int, errors: list[str]):
-        self._processed_count += ok
-        self._update_counters()
-        self._log_raw(f"[Execute] Moved: {ok}, Failed: {bad}\n")
-        for err in errors:
-            self._log_raw(f"[Execute] {err}\n")
-        self._activity_lines.insert(0, f"- Executed {ok} approved file(s); {bad} failed\n")
-        self._refresh_dashboard_activity()
-        self._refresh_review_queue()
-        self._refresh_history_list()
-
-    def _log_raw(self, msg: str):
-        """Append a raw message to the Activity Log textbox. Tk-thread only."""
-        print(msg.strip())  # Also log to terminal
-        self.activity_textbox.configure(state="normal")
-        self.activity_textbox.insert("end", msg)
-        self.activity_textbox.see("end")
-        self.activity_textbox.configure(state="disabled")
-
-    def log_error(self, msg: str):
-        """Alias preserved for backward compatibility."""
-        self._log_raw(f"ERROR: {msg}\n")
+    def _update_counters(self):
+        """Files waiting for approval or execution, in the sidebar and on the Review buttons."""
+        counts = self.proposals.counts()
+        waiting = counts[PENDING] + counts[APPROVED] + counts[EXECUTING] + counts[FAILED]
+        self._nav["Review queue"].set(count=waiting)
+        for button in self._review_buttons:
+            button.set(text=f"Review {plural(waiting)}" if waiting else "Nothing to review", enabled=bool(waiting),
+                       icon_after="arrow-up-right" if waiting else None)
 
 
 def run() -> None:

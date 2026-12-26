@@ -11,7 +11,7 @@
 | **Dev Madhav** | File watcher daemon (`watchdog`), multi-browser download path detection, OS directory routing, atomic file move & rename engine |
 | **Aadi UR** | Document extraction pipeline (`pypdf`, plain-text / OCR), metadata sanitisation, GUI pipeline integration & live counter wiring |
 | **Jeevan T** | Local Gemma 4 integration via Ollama, structured JSON prompt engineering, confidence-threshold validation layer |
-| **Rohith Singothu** | CustomTkinter desktop dashboard (Obsidian/Emerald theme), setup scripts (`setup.sh` / `setup.bat`), documentation & MLH submission |
+| **Rohith Singothu** | CustomTkinter desktop app, setup scripts (`setup.sh` / `setup.bat`), documentation & MLH submission |
 
 ## Problem Statement
 
@@ -66,7 +66,7 @@ Every move is logged and can be undone with one click. All processing stays on t
 - **Smart folder matching** — finds and reuses existing category folders instead of creating duplicates.
 - **Multi-browser watch** — auto-detects Chrome, Firefox, and OS-default download paths on Windows and Linux.
 - **Review Queue** — low-confidence files are surfaced in the GUI for manual one-click placement.
-- **Live dashboard** — real-time Files Processed, Pending Review, and Model Status counters.
+- **Overview** — today's numbers, recent files with their details, and the files that need review, in a light or dark theme that is remembered.
 
 ## Innovation and Differentiation
 
@@ -163,12 +163,14 @@ flowchart LR
 | Path Validator | `app/intent/path_validator.py` | Validates target paths against traversal, null bytes, reserved names, and symlinks |
 | Planner | `app/intent/planner.py` | Compiles batch organization preview with explanations and confidence scores |
 | Safe Executor & Undo | `app/intent/executor.py` | Collision-safe file movements, operation logging, and 1-click rollback |
-| GUI | `app/gui.py` | CustomTkinter dashboard with Intent Selector, Preview, and History tabs |
+| GUI | `app/gui.py` | Window, sidebar, search, theme and engine callbacks |
+| Screens | `app/screens/` | One module per screen: Overview, Review queue, Rules, Preview plan, History & undo, Activity log, Settings, dialogs |
+| Design system | `app/ui_kit.py`, `app/ui_table.py` | Colours, type, icons and controls used by every screen; bundled icons are in `assets/icons` |
 | Config | `app/config.py` | Pydantic `Settings` singleton; all values overridable via env vars |
 
 ### Technical Decisions
 
-- **Threading model** — the watcher fires events on a background thread; each file's pipeline runs on its own daemon thread; all Tkinter widget updates are marshalled back to the main thread via `self.after(0, ...)` to avoid race conditions.
+- **Threading model** — the watcher fires events on a background thread; each file's pipeline runs on its own daemon thread; all Tkinter widget updates are handed to the main thread through a queue (`SortSenseApp._post`) to avoid race conditions.
 - **Pydantic v2 for all data models** — `DocumentAnalysis`, `ValidationResult`, `OrganizationRule`, `OrganizationPlan`, and `OperationRecord` are frozen Pydantic models, making invalid states unrepresentable.
 - **Confidence threshold** — configurable via `SORTSENSE_CONFIDENCE_THRESHOLD` (or legacy `FILEMIND_CONFIDENCE_THRESHOLD`) env var (default `0.85`). Files below threshold are flagged for human review rather than silently misrouted.
 - **Collision-safe moves** — destination files are never overwritten; the router appends `_1`, `_2` … suffixes automatically.
@@ -265,9 +267,9 @@ The Destination Intelligence Layer separates concerns into dedicated, single-res
 ### Organization Preview & Safe Execution
 
 - **Batch preview:** For batches, SortSense proposes and the user inspects the plan before anything moves. New downloads are filed automatically when the result is certain; set `SORTSENSE_AUTO_ORGANIZE=false` to approve every file yourself.
-- **Per-File Review:** In the **Preview Plan** tab, users can approve, reject, or edit proposed destinations for individual files or approve the whole batch.
+- **Per-File Review:** On the **Preview plan** screen, users can approve, reject, or edit proposed destinations for individual files or approve the whole batch.
 - **Deterministic Safe File Executor (`SafeFileExecutor`):** Validates paths, enforces permissions, and applies collision avoidance (appending `_1`, `_2` suffixes rather than overwriting).
-- **Operation Journal & 1-Click Rollback (`HistoryManager`):** Every operation is recorded in `history.json`. Clicking **↩ Undo Move** safely moves files back to their original locations.
+- **Operation Journal & 1-Click Rollback (`HistoryManager`):** Every operation is recorded in `history.json`. Clicking **Undo move** safely moves files back to their original locations.
 
 ## Demonstration Workflow
 
@@ -275,32 +277,32 @@ Follow this step-by-step workflow to test the intent-driven file organization:
 
 1. **Place Incoming Files:**
    Drop sample files (e.g., a syllabus PDF, an NLP midterm exam paper, or a Python assignment) into your `Downloads` directory.
-2. **Open SortSense Dashboard:**
+2. **Open SortSense:**
    Launch the app (`python -m app.gui`).
 3. **Select Mode & Enter Instruction:**
-   Navigate to the **✨ Intent & Rules** tab:
+   Open the **Rules** screen:
    - Select **Hybrid** mode (or AI-Directed / Manual).
    - Enter your natural-language instruction:
      ```text
      Move all examination question papers from this academic year into Examination Papers. Organize them by subject.
      ```
 4. **Set Destination Folder (Mode B or C):**
-   Click **Browse...** next to Destination Folder and select `~/Documents/College/Examination Papers`.
+   Click **Browse** next to Destination and select `~/Documents/College/Examination Papers`.
 5. **Generate Plan Preview:**
-   Click **🔍 Generate Plan Preview**. SortSense ingests the files, parses the instruction, matches conditions, and creates a plan.
+   Click **Generate preview plan**. SortSense ingests the files, parses the instruction, matches conditions, and creates a plan.
 6. **Review Proposed Changes:**
-   Switch to the **🔍 Preview Plan** tab:
+   On the **Preview plan** screen, which opens by itself:
    - Verify detected document types, extracted subjects, and proposed target paths.
    - Inspect confidence scores and routing explanations.
    - Optionally edit individual targets or reject specific items.
-7. **Execute Approved Batch:**
-   Click **🚀 Execute Approved Batch**. SortSense safely performs collision-safe atomic moves.
+7. **Execute approved batch:**
+   Click **Execute approved batch**. SortSense safely performs collision-safe atomic moves.
 8. **Verify Output:**
    Open `~/Documents/College/Examination Papers/` and verify that documents are neatly sorted into subject subfolders (e.g. `Examination Papers/NLP/`).
 9. **Demonstrate 1-Click Undo:**
-   Switch to the **📜 History & Undo** tab:
+   Open the **History & undo** screen:
    - View the execution audit log with timestamps and status.
-   - Click **↩ Undo Move** on any executed item. The file is instantly restored to its original source path.
+   - Click **Undo move** on any executed item. The file is instantly restored to its original source path.
 
 ## Implementation During the Hackathon
 
@@ -390,6 +392,7 @@ All settings have sensible defaults and can be configured via environment variab
 | File certain matches automatically | `SORTSENSE_AUTO_ORGANIZE` | — | `true` |
 | Folders searched for existing destinations | `SORTSENSE_FOLDER_ROOTS` | — | sorted folder, Documents, Desktop |
 | Read scans and photos | `SORTSENSE_OCR` | — | `true` |
+| Theme (`light`, `dark` or `system`) | `SORTSENSE_THEME` | — | `light` |
 | Settings file | `SORTSENSE_SETTINGS_FILE` | — | `~/.sortsense/settings.json` |
 | Ollama Host | `SORTSENSE_OLLAMA_HOST` | `FILEMIND_OLLAMA_HOST` | `http://localhost:11434` |
 | Gemma Model | `SORTSENSE_GEMMA_MODEL` | `FILEMIND_GEMMA_MODEL` | `gemma4:e4b` |
@@ -439,11 +442,11 @@ python -m app.main --serve            # the same, plus the REST API on http://12
 
 1. The desktop window opens and immediately starts watching your Downloads folder (and any browser-specific download paths it detects).
 2. Drop a document (PDF, Word, PowerPoint, Excel, text, or a photo of one) into your Downloads directory.
-3. Watch the **Activity Log** update with the detection event.
+3. Watch the **Activity log** update with the detection event.
 4. Within seconds the file is renamed and moved into `~/Documents/Sorted/<category>/`.
-5. The **Dashboard** counters increment automatically.
-6. Low-confidence files appear in the **Review Queue** — click **Review** to pick a destination folder manually.
-7. Switch to the **✨ Intent & Rules** tab at any time to provide natural language instructions, configure custom rules, and preview batch organizations.
+5. The numbers and the list on the **Overview** update by themselves.
+6. Low-confidence files appear in the **Review queue**. Choose a folder, click **Approve**, then **Execute approved** to move them.
+7. Open **Rules** at any time to provide natural language instructions, configure custom rules, and preview batch organizations.
 8. Use **Settings** to change the watched folders, the sorted folder, and what happens automatically. Choices are kept for the next launch.
 9. The review queue is also kept, and files that arrive while SortSense is closed are handled when it next starts. Files that were already there before you first ran SortSense are only touched when you ask.
 
