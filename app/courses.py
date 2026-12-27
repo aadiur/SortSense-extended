@@ -124,6 +124,7 @@ _BY_KIND = {f".{ext}": folder for folder, extensions in {
     "Archives": "zip rar 7z tar gz tgz bz2 xz", "Installers": "exe msi msix deb rpm apk xapk iso img dmg pkg appimage",
     "Code": "py ipynb java c cpp h hpp cs js ts jsx tsx html htm css php rb go rs kt swift r m sql sh bat ps1 json xml yaml yml dart",
 }.items() for ext in extensions.split()}
+SLIDES = (".pptx", ".ppt")
 OTHER_EXTS = frozenset(_BY_KIND)          # filed by kind: nothing inside them can be read
 INSTALLER_EXTS = frozenset(ext for ext, folder in _BY_KIND.items() if folder == "Installers")
 

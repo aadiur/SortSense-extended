@@ -75,7 +75,10 @@ def _pptx(archive: zipfile.ZipFile, names: list[str]) -> tuple[list[str], int | 
     slides = _numbered(names, r"ppt/slides/slide(\d+)\.xml")
     if not slides:
         raise OfficeError("no slides")
-    return [ln for s in slides for ln in _paragraphs(_xml(archive, s))], len(slides)
+    lines = [ln for s in slides for ln in _paragraphs(_xml(archive, s))]
+    for part in _numbered(names, r"ppt/diagrams/data(\d+)\.xml") + _numbered(names, r"ppt/notesSlides/notesSlide(\d+)\.xml"):
+        lines += [ln for ln in _paragraphs(_xml(archive, part)) if not ln.isdigit()]
+    return lines, len(slides)
 
 
 def _xlsx(archive: zipfile.ZipFile, names: list[str]) -> tuple[list[str], int | None]:
@@ -103,14 +106,67 @@ def _xlsx(archive: zipfile.ZipFile, names: list[str]) -> tuple[list[str], int | 
     return lines, None
 
 
+def pictures_of(path: Path, limit: int = 4) -> list[bytes]:
+    """The largest pictures: many decks are screenshots of a book with a title above them."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            found = [i for i in archive.infolist() if re.search(r"/media/[^/]+\.(?:png|jpe?g|bmp|tiff?)$", i.filename, re.I)
+                     and 8_000 < i.file_size <= MAX_PART_BYTES]
+            found.sort(key=lambda i: i.file_size, reverse=True)
+            return [archive.read(i) for i in found[:limit]]
+    except (zipfile.BadZipFile, KeyError, NotImplementedError, RuntimeError, OSError, EOFError, zlib.error):
+        return []
+
+
 _READERS = {"docx": _docx, "pptx": _pptx, "xlsx": _xlsx}
-OFFICE_EXTENSIONS = frozenset(_READERS)
+OLD_EXTENSIONS = frozenset({"doc", "ppt"})
+OFFICE_EXTENSIONS = frozenset(_READERS) | OLD_EXTENSIONS
+_OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_PLAIN_RUN = re.compile(rb"[\x20-\x7e\x85\x91-\x97\xa0-\xff\r\t\x07\x0b]{12,}")
+_WIDE_RUN = re.compile(rb"(?:[\x20-\x7e\xa0-\xff\r\t\x07\x0b]\x00|[\x10-\x3f]\x20){6,}")
+
+
+def _old_ppt(data: bytes) -> str:
+    """Every text of a slide is a record: 0x0FA0 holds UTF-16, 0x0FA8 one byte per letter."""
+    parts, at = [], 0
+    for m in re.finditer(rb"\x00\x00(\xa0|\xa8)\x0f(.{4})", data, re.S):
+        size = int.from_bytes(m.group(2), "little")
+        if m.start() >= at and 0 < size < 20_000:
+            raw = data[m.end():m.end() + size]
+            parts.append(raw.decode("utf-16-le" if m.group(1) == b"\xa0" else "cp1252", "ignore"))
+            at = m.end() + size
+    return "\n".join(parts)
+
+
+def _old_doc(data: bytes) -> str:
+    """The text lies in one piece near the start, as plain or wide letters; style and font names follow it."""
+    plain = [(m.start(), m.group().decode("cp1252", "ignore")) for m in _PLAIN_RUN.finditer(data)]
+    wide = [(m.start(), m.group().decode("utf-16-le", "ignore")) for m in _WIDE_RUN.finditer(data)]
+    best = max(plain + wide, key=lambda run: len(set(run[1].split())), default=(0, ""))[1]
+    return best if sum(c.isalpha() or c.isspace() for c in best) >= 0.6 * len(best) else ""
+
+
+def _read_old(path: Path) -> str:
+    with path.open("rb") as f:
+        data = f.read(MAX_PART_BYTES)
+    if not data.startswith(_OLE):
+        raise OfficeError("not an Office 97-2003 file")
+    if "EncryptedPackage".encode("utf-16-le") in data or "EncryptedSummary".encode("utf-16-le") in data:
+        raise EncryptedOfficeFile("password-protected")
+    text = (_old_ppt if path.suffix.lower() == ".ppt" else _old_doc)(data)
+    lines = [re.sub(r"[^\S\n]+", " ", ln).strip() for ln in re.split(r"[\r\n\x07\x0b]+", text)]
+    return "\n".join(ln for ln in lines if ln and not re.match(r"(?:Click to (?:edit|add)|(?:Second|Third|Fourth|Fifth) level)", ln))
 
 
 def read_office(path: Path) -> tuple[str, int | None, str | None]:
     """Return (text, slide_count, title). Raises OfficeError when the file cannot be read."""
+    if path.suffix.lower().lstrip(".") in OLD_EXTENSIONS:
+        try:
+            return _read_old(path), None, None
+        except OSError as exc:
+            raise OfficeError(str(exc)) from exc
     with path.open("rb") as f:
-        if f.read(8) == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":  # Office wraps encrypted files in this format
+        if f.read(8) == _OLE:  # Office wraps encrypted files in this format
             raise EncryptedOfficeFile("password-protected, or an old Office format")
     try:
         with zipfile.ZipFile(path) as archive:

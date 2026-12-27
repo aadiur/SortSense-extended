@@ -79,7 +79,7 @@ def test_files_without_text_go_by_their_name(desk, name):
 
 
 def test_copies_lose_the_number_the_browser_added(desk):
-    assert desk.where(desk.run("01-Functions of several variables (3).txt", "")) == "Education/01-Functions_of_several_variables.txt"
+    assert desk.where(desk.run("01-Functions of several variables (3).txt", "")) == "Education/01-Functions of several variables.txt"
     assert tidy_filename("Plan - Copy (2).pdf") == "Plan.pdf" and tidy_filename("Bill (flat 2).pdf") == "Bill (flat 2).pdf"
 
 

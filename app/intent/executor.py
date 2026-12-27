@@ -15,7 +15,9 @@ import errno
 import logging
 import os
 import shutil
+import sys
 import threading
+import time
 from pathlib import Path
 
 from pydantic import TypeAdapter
@@ -29,11 +31,23 @@ from app.intent.models import (
 )
 from app.intent.path_validator import PathValidator
 from app.storage import set_aside_corrupt
-from app.naming import clean_filename
+from app.naming import clean_filename, tidy_filename
 
 logger = logging.getLogger(__name__)
 
 _HISTORY_ADAPTER = TypeAdapter(list[OperationRecord])
+
+
+def _replace(src: Path, target: Path, patience: float = 2.0) -> None:
+    """A virus scanner or the browser often holds on to a new download for a moment."""
+    until = time.monotonic() + patience
+    while True:
+        try:
+            return os.replace(src, target)
+        except PermissionError:
+            if time.monotonic() >= until:
+                raise
+            time.sleep(0.2)
 
 
 def move_without_overwrite(src: Path, target_dir: Path, name: str, suffix: str = "") -> Path:
@@ -54,7 +68,7 @@ def move_without_overwrite(src: Path, target_dir: Path, name: str, suffix: str =
             counter += 1
     try:
         try:
-            os.replace(src, target)
+            _replace(src, target)
         except OSError as exc:
             if exc.errno != errno.EXDEV:
                 raise
@@ -112,6 +126,8 @@ class HistoryManager:
     def record_operation(self, record: OperationRecord) -> None:
         """Append an operation record."""
         with self._lock:
+            # A failed try is replaced by what came of it later
+            self._records = [r for r in self._records if r.status != "failed" or r.original_path != record.original_path]
             self._records.insert(0, record)  # newest first
             self.save_history()
 
@@ -186,7 +202,7 @@ class SafeFileExecutor:
         target_dir = val.resolved_path
 
         # An unchanged name is already legal here; anything else is cleaned and keeps its extension
-        name = src.name if item.proposed_filename == src.name else clean_filename(item.proposed_filename, src.name)
+        name = item.proposed_filename if item.proposed_filename in (src.name, tidy_filename(src.name)) else clean_filename(item.proposed_filename, src.name)
         if target_dir == src.parent and name == src.name:
             return None, f"'{name}' is already in {target_dir}"
 
@@ -198,7 +214,8 @@ class SafeFileExecutor:
         try:
             target_file = move_without_overwrite(src, target_dir, name)
         except Exception as exc:
-            err = f"Filesystem move failed: {exc}"
+            err = "It is open in another program" if isinstance(exc, PermissionError) and sys.platform == "win32" \
+                else f"Filesystem move failed: {exc}"
             logger.error(err)
             self._record_failure(item, src, target_dir / name, mode_name, err)
             return None, err

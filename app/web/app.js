@@ -149,7 +149,7 @@ const day = t => { const d = new Date(t), n = new Date(), y = new Date(); y.setD
 /* The engine's own words, made friendlier */
 const say = s => String(s || '').replace(/^No subject or document-type evidence found in the extracted text$/, 'Nothing in the text says what it is about')
   .replace(/^No usable text extracted.*$/, 'It has too little text to go by').replace(/^Validation: /, '');
-const now = h => h.status === 'undone' ? `now back in ${base(parent(h.destination_path))}` : h.status === 'failed' ? 'could not be moved' : `now in ${h.folder}`;
+const now = h => h.status === 'undone' ? `now back in ${base(parent(h.destination_path))}` : h.status === 'failed' ? 'not moved yet, it will be tried again' : `now in ${h.folder}`;
 function openMove(h) {
   open(h.status === 'failed' ? 'This file was not moved' : 'What happened', `<div class="change"><s>${esc(base(h.original_path))}</s><b>${esc(base(h.destination_path))}</b></div>
 <dl><dt>${h.status === 'failed' ? 'Should go to' : 'Now in'}</dt><dd>${esc(parent(h.destination_path))}</dd><dt>When</dt><dd>${day(h.timestamp)}, ${time(h.timestamp)}</dd>${h.rule_name ? `<dt>Rule</dt><dd>${esc(h.rule_name)}</dd>` : ''}${h.reason ? `<dt>Why</dt><dd>${h.reason.split('; ').map(say).map(esc).join('<br>')}</dd>` : ''}${h.confidence != null ? `<dt>How sure</dt><dd>${pct(h.confidence)}%</dd>` : ''}${h.status === 'failed' && h.error_message ? `<dt>Problem</dt><dd class="warn">${esc(h.error_message)}</dd>` : ''}</dl>
@@ -252,7 +252,7 @@ function log() {
   for (const h of l.slice(0, S.shown)) {
     const d = day(h.timestamp);
     if (d !== last) { html += `${last ? '</div>' : ''}<h2 class="day">${d}</h2><div class="panel">`; last = d; }
-    html += row(h, h.can_undo ? `<button class="btn" data-undo="${esc(h.operation_id)}">Undo</button>` : `<small>${h.status === 'undone' ? 'Undone' : 'Not moved'}</small>`);
+    html += row(h, h.can_undo ? `<button class="btn" data-undo="${esc(h.operation_id)}">Undo</button>` : `<small>${h.status === 'undone' ? 'Undone' : 'Not moved yet'}</small>`);
   }
   return html ? html + '</div>' + (l.length > S.shown ? '<button class="btn" id="more" style="margin-top:18px">Show older</button>' : '') : `<div class="panel"><p class="empty">${q ? 'No file matches.' : 'Nothing here yet.'}</p></div>`;
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.4
+- Short slides are understood: `LDUR.pptx` or `AVL.pptx` goes to Education with the rest of the course. SortSense knows many more technical terms, and a word such as "address" no longer makes a file personal.
+- An unclear file joins the filed documents that use the same words. An unclear presentation goes where your other presentations went. When many files arrive together, the unclear ones are decided last.
+- Pictures inside Word and PowerPoint files are read when there is little text beside them, and old `.doc` and `.ppt` files are read too.
+- A file that is open in another program is tried again until it can be moved, instead of only once.
+- Removing a copy number such as "(1)" no longer changes the rest of the name.
+
 ## 1.2.3
 - `SortSense.exe` and the installer show their name and version under Properties, and the installer links to this project.
 - A privacy page (`PRIVACY.md`) says what the app connects to and is installed with it.

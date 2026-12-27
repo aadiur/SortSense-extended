@@ -18,5 +18,6 @@ and turn on the optional Ollama support, the text of a document is given to the 
 configured, which is your own computer unless you change it.
 
 ## What is kept on your computer
-Settings, rules, history and a log are in the folder `.sortsense` in your user folder. Uninstalling
+Settings, rules, history, a log and `memory.json` (the most frequent words of up to 400 files it has filed, so that
+similar files can join them) are in the folder `.sortsense` in your user folder. Uninstalling
 leaves them there; delete the folder to remove them.

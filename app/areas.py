@@ -79,6 +79,10 @@ _COMMON = frozenset("the and of to in is for with on at by from this that it you
                     "she they his her under or if when will can".split())
 
 
+# 'f(x) = ...', 'x = 2 mod 3', 'P(A|B)', 'a^n'
+_FORMULA = re.compile(r"\b[A-Za-z]{1,3}\s?\([^)]{1,12}\)\s*=|\bmod\s+\d|\bP\([^)]*\|[^)]*\)|\b[A-Za-z]\^\w|\b[a-zA-Z]\s?=\s?[\w(][^,;]*[-+*/^]")
+
+
 @dataclass(frozen=True)
 class Area:
     category: str
@@ -96,11 +100,17 @@ def find_area(text: str) -> Area | None:
     body = normalize(text[:20_000])
     head = normalize(" ".join([ln for ln in text[:3000].splitlines() if ln.strip()][:4]))
     body_words, head_words, padded, top = set(body.split()), set(head.split()), f" {body} ", f" {head} "
-    ranked = []
+    ranked, formulas = [], sum(bool(_FORMULA.search(ln)) for ln in text[:5000].splitlines())
     for area, (label, strong, weak) in _LEXICON.items():
         found_strong, found_weak = _hits(strong, body_words, padded), _hits(weak - strong, body_words, padded)
         score = 3 * len(found_strong) + len(found_weak) + 2 * len(_hits(strong, head_words, top)) \
             + len(_hits(weak - strong, head_words, top))
+        if area == "Education":
+            score += min(formulas, 3)
+        elif area == "Personal" and not found_strong and len(found_weak) < 3:
+            score = 0  # 'address' or 'name' alone can be about a memory address or a file name
+        if not found_strong and len(found_weak) + formulas < 2:
+            score = min(score, 1)
         ranked.append((score, area, label, (*sorted(found_strong), *sorted(found_weak)), len(found_strong)))
     ranked.sort(key=lambda r: (r[0], r[4]), reverse=True)
     (score, area, label, words, _), (second, *_) = ranked[0], ranked[1]

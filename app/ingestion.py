@@ -12,6 +12,7 @@ No dependency on the watcher, AI, Ollama, or database layers.
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 import threading
@@ -19,7 +20,7 @@ from pathlib import Path
 
 from app.document import NormalizedDocument
 from app.ocr import IMAGE_EXTENSIONS, MAX_IMAGE_SIDE, MAX_PAGES, PAGE_DPI, load_image, ocr_available, read_images
-from app.office import OFFICE_EXTENSIONS, OfficeError, read_office
+from app.office import OFFICE_EXTENSIONS, OfficeError, pictures_of, read_office
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,8 @@ _CONTENT_TYPES: dict[str, str] = {
     "txt": "text/plain",
     "md":  "text/markdown",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "doc": "application/msword",
+    "ppt": "application/vnd.ms-powerpoint",
     "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
@@ -199,12 +202,18 @@ def _ingest_text(path: Path) -> NormalizedDocument:
     return _make_doc(path, text=text, page_count=None, status=status)
 
 
+FEW_WORDS = 25  # below this, the pictures in a document are read as well
+
+
 def _ingest_office(path: Path) -> NormalizedDocument:
     try:
         text, count, title = read_office(path)
     except (OfficeError, OSError) as exc:
         logger.warning("Could not read %s: %s", path, exc)
         return _make_doc(path, text="", page_count=None, status="error")
+    if path.suffix.lower() in (".docx", ".pptx") and len(set(re.findall(r"[^\W\d_]{3,}", text.lower()))) < FEW_WORDS and ocr_available():
+        images = [image for data in pictures_of(path) if (image := load_image(io.BytesIO(data))) is not None]
+        text = "\n".join(filter(None, (text, read_images(images) if images else "")))
     return _make_doc(path, text=text, page_count=count, status="ok" if text.strip() else "empty",
                      title=_clean_metadata_title(title))
 

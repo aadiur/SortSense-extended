@@ -146,6 +146,12 @@ def _suggest_filename(document: "NormalizedDocument", t: DocType | None, subject
     return clean_filename(name, document.file_name)
 
 
+def _area(document: "NormalizedDocument", text: str):
+    """Slides without a clue are not a personal letter, whatever ordinary words they contain."""
+    area = find_area(text)
+    return None if area and not area.words and document.extension in ("pptx", "ppt") and area.category == "Personal" else area
+
+
 def deterministic_analyze_document(document: "NormalizedDocument") -> DocumentAnalysis:
     """
     Classify, date, attribute and name a document from evidence in its text and filename.
@@ -217,8 +223,8 @@ def deterministic_analyze_document(document: "NormalizedDocument") -> DocumentAn
     if not doc_type and confidence < 0.35 and (subject or course or is_study_name(document.file_name)):
         category, type_slug, confidence = subject or "Education", "Study Material", 0.50
         evidence.append(f"The {'text' if course else 'name'} points to {subject or 'study material'}")
-    elif confidence < 0.45 and has_text and (area := find_area(text)):  # a vague type is worth less than all the words
-        if doc_type and doc_type.study and area.category == "Education":
+    elif confidence < 0.45 and has_text and (area := _area(document, text)):  # a vague type is worth less than all the words
+        if doc_type and doc_type.study and (area.category == "Education" or not area.words):
             confidence = max(confidence, area.confidence)  # still lecture notes, for a rule about those
         else:
             category, type_slug, confidence = area.category, area.label, area.confidence

@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from app.analysis_models import DocumentAnalysis
     from app.document import NormalizedDocument
     from app.folder_index import FolderIndex
+    from app.memory import FiledMemory
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +87,7 @@ def process_file(
     wait: bool = True,
     folder_index: "FolderIndex | None" = None,
     should_stop: Callable[[], bool] | None = None,
+    memory: "FiledMemory | None" = None,
 ) -> Proposal | None:
     """
     Analyze one file and return a Proposal (or None if it should be ignored).
@@ -125,7 +127,8 @@ def process_file(
     recognized_image = is_image and document.extraction_status == "ok"
     if not supported and not claimed and not recognized_image:
         return propose_by_kind(path, base_dir, folder_index)
-    proposal = build_proposal(document, analysis, base_dir=base_dir, outcome=outcome, folder_index=folder_index)
+    proposal = build_proposal(document, analysis, base_dir=base_dir, outcome=outcome, folder_index=folder_index,
+                              memory=memory)
     if is_image and not claimed and (proposal.needs_review or just_a_picture):
         return propose_by_kind(path, base_dir, folder_index)
     return proposal

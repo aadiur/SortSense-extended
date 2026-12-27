@@ -17,9 +17,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from app.config import settings
-from app.courses import broad_folder, exam_title, folder_for_kind
+from app.courses import SLIDES, broad_folder, exam_title, folder_for_kind
 from app.doctypes import BY_SLUG, CATEGORY_ALIASES
 from app.intent.path_validator import PathValidator
+from app.memory import FiledMemory, key_words
 from app.naming import choose_filename, clean_filename, clean_folder_name, tidy_filename
 
 if TYPE_CHECKING:
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+WEAK = 0.50  # below this, files filed earlier are a better guide than the words in this one
 PENDING, APPROVED, REJECTED, EXECUTED, FAILED = "pending", "approved", "rejected", "executed", "failed"
 EXECUTING = "executing"
 
@@ -66,7 +68,13 @@ class Proposal:
     executed_path: Path | None = None
     by_user: bool = True                  # False when the engine approved it by itself
     rule: "OrganizationRule | None" = None
+    words: tuple[str, ...] = ()           # what its text is about, for FiledMemory
     id: int = field(default_factory=lambda: next(_ids))
+
+    @property
+    def weak(self) -> bool:
+        """Read, but with little to go by: better decided after the clearer files."""
+        return self.rule is None and bool(self.words) and self.confidence < WEAK
 
     @property
     def renamed(self) -> bool:
@@ -80,6 +88,7 @@ def build_proposal(
     threshold: float | None = None,
     outcome: RuleOutcome | None = None,
     folder_index: "FolderIndex | None" = None,
+    memory: FiledMemory | None = None,
 ) -> Proposal:
     """
     Turn an analysis into a Proposal.
@@ -98,6 +107,8 @@ def build_proposal(
     evidence = list(analysis.evidence or [])
     confidence = analysis.confidence
     ruled = outcome is not None and outcome.rule is not None
+    words = key_words(document.text) if document.extraction_status == "ok" else ()
+    near = None
 
     validation = validate_analysis(document, analysis)
     warnings += [f"Validation: {issue}" for issue in validation.issues]
@@ -131,10 +142,15 @@ def build_proposal(
         needs_review = needs_review or not (outcome.certain or confidence >= thr)
     else:
         match = folder_index.match(document, analysis) if folder_index else None
-        if match and match.ambiguous:
+        near = memory.closest(words) if memory and (unknown or analysis.confidence < WEAK) else None
+        if match and match.ambiguous and not near:
             warnings.append("Several folders fit equally well: "
                             + ", ".join(str(p) for p in (match.path, *match.alternatives)))
-        if match:
+        if near:
+            destination, confidence = near.parent, max(confidence, WEAK - 0.01)
+            category = near.parent.name
+            evidence.append(f"Uses the same words as '{near.name}'")
+        elif match:
             destination, confidence = match.path, match.confidence
             category = match.path.name if unknown else category
             evidence.append(match.reason)
@@ -145,6 +161,9 @@ def build_proposal(
         elif folder_index and (similar := folder_index.similar(source.name)):
             destination, confidence = similar, max(confidence, 0.50)
             evidence.append(f"Folder '{similar.name}' holds a file with a similar name")
+        elif memory and source.suffix.lower() in SLIDES and (usual := memory.usual_folder(SLIDES)):
+            destination, confidence = usual, max(confidence, 0.45)
+            evidence.append(f"Your other presentations are in '{usual.name}'")
         elif kind := folder_for_kind(source):
             destination, confidence = _broad_destination(base, kind, folder_index), max(confidence, 0.40)
             evidence.append(f"Goes with your {kind.lower()}")
@@ -158,7 +177,7 @@ def build_proposal(
 
     proposal = Proposal(source, source.name, name, category, destination, confidence, evidence, warnings,
                         analysis.source or "deterministic", needs_review=needs_review or bool(critical),
-                        rule=outcome.rule if ruled else None)
+                        rule=outcome.rule if ruled else None, words=words)
     if destination is not None and (destination / name).exists():
         proposal.warnings.append("A file with this name already exists there; a numbered copy will be created.")
     return proposal
@@ -186,7 +205,9 @@ def _broad_destination(base: Path, name: str, folder_index: "FolderIndex | None"
 class ProposalManager:
     """Holds proposals, applies user edits, executes only approved ones."""
 
-    def __init__(self, executor: "SafeFileExecutor | None" = None, base_dir: Path | None = None) -> None:
+    def __init__(self, executor: "SafeFileExecutor | None" = None, base_dir: Path | None = None,
+                 memory: FiledMemory | None = None) -> None:
+        self.memory = memory
         self._lock = threading.RLock()
         self._items: dict[int, Proposal] = {}
         self._executor = executor
@@ -196,7 +217,7 @@ class ProposalManager:
     def add(self, proposal: Proposal) -> Proposal:
         with self._lock:
             for old in list(self._items.values()):
-                if old.source_path == proposal.source_path and old.status in (PENDING, APPROVED):
+                if old.source_path == proposal.source_path and old.status in (PENDING, APPROVED, FAILED):
                     del self._items[old.id]
             self._items[proposal.id] = proposal
             return proposal
@@ -314,6 +335,8 @@ class ProposalManager:
                     reason="; ".join(p.evidence[:3]) or None, by_user=p.by_user)
                 p.status, p.operation_id, p.error = EXECUTED, record.operation_id, None
                 p.executed_path = Path(record.destination_path)
+                if self.memory and (p.by_user or p.rule or p.confidence >= WEAK):  # guesses teach nothing
+                    self.memory.learn(p.executed_path, p.words)
                 ok += 1
             except Exception as exc:  # partial failure: keep going, report it
                 p.status, p.error = FAILED, str(exc)
