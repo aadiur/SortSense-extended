@@ -9,6 +9,8 @@ licences. All of them allow free and commercial use.
 | pypdfium2, with PDFium | BSD-3-Clause / Apache 2.0 |
 | tesserocr, with Tesseract and Leptonica | MIT, with Apache 2.0 and BSD-2-Clause |
 | `tessdata_fast` English data | Apache 2.0 (`assets/tessdata/LICENSE`) |
+| WordNet 3.0, from which `assets/glossary.txt` is derived | WordNet License (`assets/WORDNET_LICENSE.txt`) |
+| Explosion Vectors, from which `assets/words.bin` is computed | CC0 |
 | pypdf | BSD-3-Clause |
 | Pillow | MIT-CMU |
 | certifi | MPL 2.0 |

@@ -24,7 +24,7 @@ from tests.pdf_factory import make_pdf, page_image, scanned_pdf
 
 BILL = ("BSES Rajdhani Power Limited\nElectricity Bill\nBill Month: September 2026\nConsumer No: 100\n"
         "Units consumed: 230\nAmount Payable: Rs 1,840\n")
-UNCLEAR = "zxqv blorp, wibble fnord quux"  # no clue at all
+UNCLEAR = "zxqv blorp, wixxle fnarq quorv"  # no clue at all
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
 
@@ -96,7 +96,7 @@ class TestOfficeFiles:
             "xl/sharedStrings.xml": "<sst><si><t>Invoice</t></si><si><r><t>To</t></r><r><t>tal</t></r></si></sst>",
             "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row><c t="s"><v>0</v></c><c><v>42</v></c></row><row>'
                                         '<c t="s"><v>1</v></c><c t="s"><v>99</v></c></row></sheetData></worksheet>'}))
-        assert doc.text == "Invoice 42\nTotal"
+        assert doc.text == "Invoice  42\nTotal"
 
     @pytest.mark.parametrize("content", [
         b"", b"not a zip", b"PK\x03\x04broken", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1 encrypted"])

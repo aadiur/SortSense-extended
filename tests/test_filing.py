@@ -20,7 +20,7 @@ def exam(course="23MAT206 Optimization Techniques", kind="B.Tech Mid-Term Examin
             "CO01 Understand the methods\nAnswer all questions\n1) Find the value of the function. [5]\n")
 
 
-UNCLEAR = "zxqv lorem\nblorp wibble fnord\n"
+UNCLEAR = "zxqv lorem\nblorp wixxle fnarq\n"
 
 
 @pytest.fixture

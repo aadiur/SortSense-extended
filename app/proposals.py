@@ -11,17 +11,19 @@ from __future__ import annotations
 
 import itertools
 import logging
+import re
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
+from app.areas import AREA_LABELS
 from app.config import settings
 from app.courses import SLIDES, broad_folder, exam_title, folder_for_kind
 from app.doctypes import BY_SLUG, CATEGORY_ALIASES
 from app.intent.path_validator import PathValidator
 from app.memory import FiledMemory, key_words
-from app.naming import choose_filename, clean_filename, clean_folder_name, tidy_filename
+from app.naming import _GENERIC_WORDS, choose_filename, clean_filename, clean_folder_name, tidy_filename
 
 if TYPE_CHECKING:
     from app.analysis_models import DocumentAnalysis
@@ -81,6 +83,13 @@ class Proposal:
         return self.proposed_name != self.original_name
 
 
+def _own_title(source: Path, text: str) -> bool:
+    stem = re.sub(r"\W|_", "", Path(tidy_filename(source.name)).stem).lower()
+    first = [re.sub(r"\W|_", "", ln).lower() for ln in text[:600].splitlines() if ln.strip()][:2]
+    return len(stem) >= 3 and re.search(r"[^\W\d]", stem) is not None and stem not in _GENERIC_WORDS and (
+        stem in first or stem == re.split(r"[\W_]", text.strip().lower(), maxsplit=1)[0])
+
+
 def build_proposal(
     document: "NormalizedDocument",
     analysis: "DocumentAnalysis",
@@ -108,7 +117,7 @@ def build_proposal(
     confidence = analysis.confidence
     ruled = outcome is not None and outcome.rule is not None
     words = key_words(document.text) if document.extraction_status == "ok" else ()
-    near = None
+    near = similar = None
 
     validation = validate_analysis(document, analysis)
     warnings += [f"Validation: {issue}" for issue in validation.issues]
@@ -125,6 +134,8 @@ def build_proposal(
 
     name = choose_filename(source.name, analysis.new_filename if document.extraction_status == "ok" else "",
                            force=bool(exam_title(document)), sure=not unknown)
+    if _own_title(source, document.text):
+        name = choose_filename(source.name, "")  # 'JK FF.pptx' starts with 'JK FF': that is its title
     category = "Unclassified" if unknown else clean_folder_name(analysis.category, "Unsorted")
     destination: Path | None = None
     needs_review = False
@@ -154,11 +165,12 @@ def build_proposal(
             destination, confidence = match.path, match.confidence
             category = match.path.name if unknown else category
             evidence.append(match.reason)
-        elif not unknown:
+        elif not unknown and not (similar := folder_index.similar(source.name)
+                                  if folder_index and analysis.document_type in AREA_LABELS and not analysis.subject else None):
             known = BY_SLUG.get(analysis.document_type)
             study = known.study if known else bool(analysis.subject) or analysis.document_type == "Study Material"
             destination = _broad_destination(base, broad_folder(analysis.category, study), folder_index)
-        elif folder_index and (similar := folder_index.similar(source.name)):
+        elif folder_index and (similar := similar or folder_index.similar(source.name)):
             destination, confidence = similar, max(confidence, 0.50)
             evidence.append(f"Folder '{similar.name}' holds a file with a similar name")
         elif memory and source.suffix.lower() in SLIDES and (usual := memory.usual_folder(SLIDES)):

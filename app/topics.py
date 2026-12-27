@@ -410,13 +410,13 @@ def detect_subject(text: str) -> str | None:
 
 # Lines that open many documents but never describe them.
 _NOT_A_TITLE = re.compile(
-    r"^(?:dear|with love|love|to|from|date|dated|page|ref|reference|confidential|draft|name|roll|phone|tel|email|e-mail|address|"
+    r"^(?:(?:he|she|they|it|this|i|we|you|there)\s+\w+\s|(?:his|her|our|my)\s+\w+\s+(?:is|was|are|were|has|had)\b|dear|with love|love|to|from|date|dated|page|ref|reference|confidential|draft|name|roll|phone|tel|email|e-mail|address|"
     r"www|https?|cc|sir|madam|hi|hello|hey|thank\w*|regards|yours|sincerely|(?:patient|applicant|candidate|employee|customer|student)(?:'s)?\s*(?:name|id|no|code|:)|"
     r"register|registration|account|booking id|order id|age|dob|signed|submitted)\b", re.I)
 
 
 def _is_title(line: str) -> bool:
-    if not 3 <= len(line) <= 80 or line.endswith((".", ",", ";", "?", "!")) or _NOT_A_TITLE.match(line):
+    if not 3 <= len(line) <= 80 or line.endswith((".", ",", ";", "?", "!")) or _NOT_A_TITLE.match(line) or re.match(r"\d\s+\d", line):
         return False
     if "@" in line or "://" in line or len(line.split()) > 12:
         return False
@@ -425,8 +425,8 @@ def _is_title(line: str) -> bool:
 
 
 _DOCUMENT_NOUN = re.compile(
-    r"\b(?:report|letter|form|certificate|policy|statement|guide|order|plan|application|description|review|specification|handbook|"
-    r"worksheet|key|notice|appraisal|manual|advice|receipt|bill|will|horoscope|syllabus|schedule|proposal|sheet|card|summary|"
+    r"\b(?:report|letter|(?:application|registration|claim|consent|admission|order|request|nomination|entry|feedback) form|certificate|policy|statement|guide|order|plan|application|description|review|specification|handbook|"
+    r"worksheet|key|notice|appraisal|manual|advice|receipt|bill|will|horoscope|syllabus|schedule|proposal|(?:cheat|fact|balance|answer|data|time|formula|attendance|marks?|tip|reference|salary)\s?sheet|card|summary|"
     r"complaint|pass|challan|memo|chart|extract|passbook|notes|checklist|profile|manual|instructions|deed|licen[cs]e|permit|declaration|survey|checklist|itinerary|record)\s*(?:$|\d|\bof\b|\bfor\b)", re.I)
 _SENDER_LINE = re.compile(r"\b(?:ltd|limited|llp|inc|corporation|bank|university|college|institute|hospital|government|ministry|"
                           r"department|board|commission|private|foundation|school|clinic|diagnostics)\b", re.I)
@@ -437,14 +437,18 @@ def is_sender_line(line: str) -> bool:
     return bool(_SENDER_LINE.search(line.replace("_", " "))) and not _DOCUMENT_NOUN.search(line.replace("_", " "))
 
 
-def suggest_title(text: str, subject: str | None = None, sender: str | None = None) -> str | None:
+def suggest_title(text: str, subject: str | None = None, sender: str | None = None, slides: bool = False) -> str | None:
     """Pick a concise human title from the document content (no filename hardcoding)."""
     lines = _lines(text[:3000])
+    if slides and lines and _is_title(lines[0]) and not is_generic_filename(lines[0]):
+        return clean_title(lines[0])  # the first slide says it
     for i, ln in enumerate(lines[:4]):  # 'Weekly Status Report' rather than the company printed above it
         if _is_title(ln) and _DOCUMENT_NOUN.search(ln) and ":" not in ln and len(ln.split()) <= 8:
             above = lines[i - 1] if i else ""
             if len(ln.split()) <= 2 and above and ":" not in above and _is_title(above) and len(above.split()) <= 6:
                 return clean_title(f"{above} {ln}")  # 'Operating Instructions' of what
+            if re.match(r"an? ", ln, re.I) and above and ":" not in above and _is_title(above) and not _SENDER_LINE.search(above):
+                return clean_title(above)  # 'A Handbook of ...' is the subtitle
             if not is_generic_filename(ln):
                 return clean_title(ln)
             if sender:
@@ -460,7 +464,7 @@ def suggest_title(text: str, subject: str | None = None, sender: str | None = No
     for ln in lines[:8]:
         if _is_title(ln) and re.search(
                 r"\b(circular|notification|examination paper|question paper|lecture notes|study material|"
-                r"agreement|certificate|minutes of)\b", ln, re.I):
+                r"agreement|certificate|minutes of|board meeting)\b", ln, re.I):
             return clean_title(ln)
     for ln in sorted(lines[:3], key=lambda ln: (bool(_SENDER_LINE.search(ln)), ":" in ln and ln != lines[0])):
         if _is_title(ln) and not is_generic_filename(ln):  # "Notes" alone is no better than the old name

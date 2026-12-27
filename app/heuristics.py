@@ -6,14 +6,15 @@ SortSense deterministic analyzer: the primary engine. Never uses an LLM or the n
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.analysis_models import DocumentAnalysis
 from app.areas import find_area
 from app.config import settings
-from app.courses import exam_kind, exam_title, find_course, is_study_name
-from app.doctypes import BY_SLUG, DocType, classify_type, normalize
+from app.courses import broad_folder, exam_kind, exam_title, find_course, is_study_name
+from app.doctypes import BY_SLUG, VAGUE_TYPES, DocType, classify_type, normalize
 from app.extraction import (
     DocumentDate,
     extract_document_date,
@@ -34,11 +35,11 @@ _AUTO_HINT = 0.70
 # Records whose sender helps tell them apart. Utility bills read better without it.
 _SENDER_TYPES = {"invoice", "receipt", "bank_statement", "payslip", "insurance", "offer_letter", "loan_document", "internship",
                  "quotation"}
-_VAGUE_TYPES = {"certificate", "letter"}
 # Records of one person, where the name tells one family member's from another's
 _PERSON_TYPES = {"id_document", "admit_card", "marksheet", "student_certificate"}
 _PERSON = re.compile(r"(?:^|\s{2,})(?:full |candidate |student )?name(?: of the candidate)?\s*[:\-]?\s+((?:[^\W\d_][\w.']*[ ]?){1,4}?)"
                      r"(?=\s{2,}|\s*$|\s+(?:dob|sex|age|reg)\b)", re.I | re.M)
+_CELLS = re.compile(r"[|\t;,]| {2,}")
 _PART = re.compile(r"(?:chapter|unit|module|lecture|lesson|tutorial|week|part|experiment|topic|session)_", re.I)
 # Titles that say what a document is about but not what it is
 _TITLE_AND_LABEL = {"manual", "timetable", "syllabus", "lab_record", "proposal", "invitation"}
@@ -84,6 +85,11 @@ def _label(t: DocType, matched: tuple[str, ...]) -> str:
     return t.label
 
 
+_TICKET_KINDS = (("Hotel Booking", {"hotel", "nights", "guests", "airbnb", "homestay", "resort", "hosted"}),
+                 ("Flight Ticket", {"flight", "airline", "airlines", "airport"}), ("Train Ticket", {"train", "pnr", "coach", "railway"}),
+                 ("Bus Ticket", {"bus", "ksrtc", "tnstc", "msrtc", "setc", "volvo", "sleeper", "airavat"}))
+
+
 def _record_name(t: DocType, text: str, org: str | None, d: DocumentDate | None, matched: tuple[str, ...]) -> str:
     """'<sender> <label> <number> <month year>' using only facts found in the document."""
     parts: list[str] = []
@@ -95,6 +101,9 @@ def _record_name(t: DocType, text: str, org: str | None, d: DocumentDate | None,
         label = "Tax Invoice"
     elif t.slug == "travel_ticket" and "boarding pass" in normalize(text[:3000]):
         label = "Boarding Pass"
+    elif t.slug == "travel_ticket" and label == t.label:
+        words = set(normalize(text[:3000]).split())
+        label = next((name for name, clues in _TICKET_KINDS if words & clues), label)
     if org:
         org = re.sub(rf"\s*{re.escape(label)}\s*$", "", org, flags=re.I)  # 'ICICI Bank Credit Card Statement'
         org = org.title().replace(" Of ", " of ") if org.isupper() and len(org.split()) > 2 else org
@@ -120,11 +129,20 @@ def _suggest_filename(document: "NormalizedDocument", t: DocType | None, subject
                       org: str | None, d: DocumentDate | None, matched: tuple[str, ...] = (), area: str = "") -> str:
     """Content-based filename; falls back to the original when the content offers nothing."""
     text = document.text
-    if t and t.record:
+    slides = document.extension in ("pptx", "ppt")
+    if t and t.record and not slides:  # a deck that mentions a vendor is no invoice
         return clean_filename(_record_name(t, text, org, d, matched), document.file_name)
     if document.extension in ("xlsx", "xls", "csv", "ods"):
+        rows = [ln.strip() for ln in text[:600].splitlines() if ln.strip()][:2]
+        if len(rows) == 2 and not _CELLS.search(rows[0]) and _CELLS.search(rows[1]) and is_generic_filename(document.file_name) \
+                and not is_generic_filename(rows[0]) and (heading := clean_title(rows[0])):
+            return clean_filename(heading, document.file_name)  # one cell above the table is its title
         return document.file_name  # a row of column names is no title
-    title = suggest_title(text, subject, org)
+    opening = next((ln.strip() for ln in text[:600].splitlines() if ln.strip()), "")
+    if (not t or t.slug == "letter") and re.match(r"(?:dear|respected)\b", opening, re.I) and is_generic_filename(document.file_name) \
+            and not re.search(r"^\s*(?:sub|subject|re)\s*[:\-]", text[:800], re.I | re.M) and (letter := _first_words(text)):
+        return clean_filename(letter, document.file_name)
+    title = suggest_title(text, subject, org, slides)
     if not title and document.title and not is_generic_filename(document.title):
         title = clean_title(document.title)
     if title:
@@ -142,13 +160,36 @@ def _suggest_filename(document: "NormalizedDocument", t: DocType | None, subject
     elif t:
         name = " ".join(p for p in (subject, _label(t, matched), d.month_year() if d else None) if p)
     else:
-        return document.file_name
+        name = _first_words(text) if is_generic_filename(document.file_name) else ""
+        if not name:
+            return document.file_name
     return clean_filename(name, document.file_name)
+
+
+def _first_words(text: str) -> str:
+    """A letter or a few written lines have no title: 'Letter to Anu', 'Today was slow'."""
+    start = next((ln.strip() for ln in text[:600].splitlines() if ln.strip()), "")
+    if m := re.match(r"(?:dear|respected|to)\s+(?:the\s+|my\s+)?([^\W\d_]+(?: [A-Z][^\W\d_]+)?)\s*[,:]?$", start, re.I):
+        kind = "Leave Request" if re.search(r"\b(?:request|apply for|grant)\b.{0,40}\bleave\b", text[:800], re.I | re.S) else "Letter"
+        return f"{kind} to {m.group(1)}"
+    words = re.split(r"[.!?;:,]\s|[.!?;:,]$", start)[0].split()[:7]
+    return " ".join(words) if len(words) >= 2 and all(re.search(r"[^\W\d_]", w) for w in words) else ""
+
+
+def _with_names(document: "NormalizedDocument", text: str) -> str:
+    """The text, and what its title and file name add to it when they are more than 'scan2'."""
+    title = (clean_title(document.title) or "").replace("_", " ") if document.title and not is_generic_filename(document.title) else ""
+    stem = Path(document.file_name).stem
+    name = re.sub(r"(?<=[a-z])(?=[A-Z])|[\W_\d]+", " ", stem) if not is_generic_filename(document.file_name) else ""
+    return "\n".join(p for p in (title, text, name) if p.strip())
 
 
 def _area(document: "NormalizedDocument", text: str):
     """Slides without a clue are not a personal letter, whatever ordinary words they contain."""
-    area = find_area(text)
+    area = find_area(_with_names(document, text))
+    lecture = area and (area.category in ("Medical", "Books") or area.category == "Finance" and area.confidence < 0.64)
+    if lecture and document.extension in ("pptx", "ppt"):
+        return replace(area, category="Education", label="Study Material")  # slides on a disease are a lecture, not a record
     return None if area and not area.words and document.extension in ("pptx", "ppt") and area.category == "Personal" else area
 
 
@@ -167,6 +208,9 @@ def deterministic_analyze_document(document: "NormalizedDocument") -> DocumentAn
     doc_type, score = result.doc_type, result.score
     evidence: list[str] = []
     matched = result.matched
+
+    if doc_type and document.extension in ("pptx", "ppt") and doc_type.slug != "resume" and (doc_type.record or not doc_type.study and not set(matched) & set(doc_type.strong)):
+        doc_type, score, matched = None, 0.0, ()  # slides on logic gates are no boarding pass
 
     course = find_course(text) if has_text else None
     if kind := exam_kind(text if has_text else "", document.file_name):
@@ -223,14 +267,24 @@ def deterministic_analyze_document(document: "NormalizedDocument") -> DocumentAn
     if not doc_type and confidence < 0.35 and (subject or course or is_study_name(document.file_name)):
         category, type_slug, confidence = subject or "Education", "Study Material", 0.50
         evidence.append(f"The {'text' if course else 'name'} points to {subject or 'study material'}")
-    elif confidence < 0.45 and has_text and (area := _area(document, text)):  # a vague type is worth less than all the words
+    elif confidence < 0.45 and (area := _area(document, text if has_text else "")) and (has_text or area.words):  # a vague type is worth less than all the words
         if doc_type and doc_type.study and (area.category == "Education" or not area.words):
             confidence = max(confidence, area.confidence)  # still lecture notes, for a rule about those
         else:
             category, type_slug, confidence = area.category, area.label, area.confidence
             doc_type, area_label = None, area.label
-        evidence.append("Uses words such as " + ", ".join(area.words[:6]) if area.words else "An ordinary text")
-    if doc_type and doc_type.slug in _VAGUE_TYPES and (area := find_area(text)) and area.words:
+        evidence.append(("Uses" if has_text else "The name has") + " words such as " + ", ".join(area.words[:6]) if area.words else "An ordinary text")
+    if doc_type and has_text and not kind and not course and confidence < 0.60 and doc_type.slug not in VAGUE_TYPES \
+            and (area := find_area(text)) and area.confidence >= 0.64 and area.category not in (doc_type.category, broad_folder(doc_type.category, doc_type.study)) \
+            and broad_folder(area.category, False) != broad_folder(doc_type.category, doc_type.study):
+        # 'Receipt' was a guess; all the words together say passport office
+        category, type_slug, confidence, doc_type, area_label = area.category, area.label, area.confidence, None, area.label
+        evidence.append("Uses words such as " + ", ".join(area.words[:6]))
+    if doc_type and doc_type.slug == "lecture_notes" and not (course or has_topic) and set(matched) <= {"notes", "note"}\
+            and (area := find_area(text)) and area.words and area.category != "Education":
+        category, type_slug, confidence, doc_type, area_label = area.category, area.label, area.confidence, None, area.label  # notes on a garden
+    if doc_type and doc_type.slug in VAGUE_TYPES and (area := find_area(text)) and area.words \
+            and not (doc_type.slug == "circular" and area.category == "Education"):
         category = area.category  # a certificate of interest is about money, one of fitness about health
     if doc_type:
         evidence.append(f"Looks like {doc_type.label}: " + (", ".join(matched[:5]) or "heading"))

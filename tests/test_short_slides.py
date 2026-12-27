@@ -84,9 +84,9 @@ def test_a_folder_full_of_short_slides(engine, tmp_path):
 
 
 def test_an_unclear_file_joins_the_one_with_the_same_words(engine, tmp_path):
-    big = "Lecture notes\nSyllabus of the course\nCorundum beryl tourmaline\nRefractometer and pleochroism"
+    big = "Lecture notes\nSyllabus of the course\nBrindlecap mossworth\nTwillock and fennimore"
     engine.process(deck(tmp_path / "Downloads" / "Lecture 4 Gemmology notes.pptx", big), wait=False)
-    small = engine.process(deck(tmp_path / "Downloads" / "PLC.pptx", "Pleochroism\nTourmaline\nCorundum"), wait=False)
+    small = engine.process(deck(tmp_path / "Downloads" / "PLC.pptx", "Twillock\nMossworth\nBrindlecap"), wait=False)
     assert small.destination_dir.name == "Education" and "same words" in " ".join(small.evidence)
 
 

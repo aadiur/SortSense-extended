@@ -100,7 +100,7 @@ def _xlsx(archive: zipfile.ZipFile, names: list[str]) -> tuple[list[str], int | 
                     values.append(raw.strip())
             cells += len(values)
             if values:
-                lines.append(" ".join(values))
+                lines.append("  ".join(values))
             if cells > MAX_CELLS:
                 return lines, None
     return lines, None

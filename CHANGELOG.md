@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.5
+- Files are judged by what their words mean, not only by lists of known words: a small table for 240,000 English words says how much each speaks for study, money, work, health, travel, home or books. It is part of the app and needs no internet and no AI model.
+- Question papers, letters and lists in Hindi, Tamil, Telugu, Kannada and Malayalam are recognised.
+- Slides are no longer taken for tickets or invoices because of one word such as "gate" or "vendor".
+- Books, notices to residents, notes and plain lists find their folder instead of waiting.
+- Better names: letters without a title, spreadsheets with a title above the table, kinds of tickets, and slides that already carry their own title as a name.
+
 ## 1.2.4
 - Short slides are understood: `LDUR.pptx` or `AVL.pptx` goes to Education with the rest of the course. SortSense knows many more technical terms, and a word such as "address" no longer makes a file personal.
 - An unclear file joins the filed documents that use the same words. An unclear presentation goes where your other presentations went. When many files arrive together, the unclear ones are decided last.

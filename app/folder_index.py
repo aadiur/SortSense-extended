@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Iterable
 
 from app.courses import find_course
-from app.doctypes import BY_SLUG, CATEGORY_ALIASES, normalize
+from app.doctypes import VAGUE_TYPES, BY_SLUG, CATEGORY_ALIASES, normalize
 from app.naming import tidy_filename
 from app.topics import SUBJECT_ALIASES
 
@@ -228,7 +228,7 @@ class _Profile:
         if self.known:
             self.type_keys = {fold_name(a) for a in (doc_type.label, *doc_type.aliases)} if doc_type \
                 else {fold_name(analysis.document_type)}
-            broad = doc_type.category if doc_type else "Education" if study else analysis.category
+            broad = doc_type.category if doc_type and doc_type.slug not in VAGUE_TYPES else analysis.category if doc_type else "Education" if study else analysis.category
             self.category_keys = _CATEGORY_KEYS.get(broad, set()) | {fold_name(analysis.category)}
         self.org = fold_name(analysis.organization or "")
         date = re.match(r"\d{4}", analysis.document_date or "")
