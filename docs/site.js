@@ -189,18 +189,32 @@ function travel(ts) {
 layout(); if (calm) $('#route').textContent = 'Your rules decide first. A clear match is named and moved without a click, a file with no clue waits for you, and any move can be undone.'; else show(); new ResizeObserver(layout).observe(map); document.fonts?.ready.then(layout);
 if (!calm) { const watchMap = new IntersectionObserver(([e]) => { const was = mapOn; mapOn = e.isIntersecting; if (mapOn && !was) requestAnimationFrame(ts => { before = ts; travel(ts); }); }); watchMap.observe(map); }
 
-/* ---- a rule is typed once it is in view, then its folders fill ---- */
-const rule = $('.rule'), typing = $('#typed'), sentence = typing.textContent;
+/* ---- rules, one after another: each is typed, its folders fill, and it makes room for the next ---- */
+const RULES = [
+  ['Put electricity bills in Bills by year', 'Bills', {2025: ['Electricity_Bill_December_2025.pdf'], 2026: ['Electricity_Bill_September_2026.pdf', 'Electricity_Bill_October_2026.pdf']}],
+  ['Put lecture notes in College by subject', 'College', {'Computer Architecture': ['Computer_Architecture_Lecture_Notes.pptx'], 'Operating Systems': ['Operating_Systems_Lecture_Notes.pdf']}],
+  ['Keep medical reports in Health by year', 'Health', {2025: ['Blood_Test_March_2025.pdf'], 2026: ['Thyroid_Test_May_2026.pdf', 'Lipid_Profile_July_2026.pdf']}],
+  ['Put train tickets in Trips by year', 'Trips', {2025: ['Train_Ticket_2025-08-14.pdf'], 2026: ['Train_Ticket_2026-12-31.pdf']}]];
+const rule = $('.rule'), typing = $('#typed'), tree = $('.tree'), wait = ms => new Promise(r => setTimeout(r, ms));
+let ruleSeen = false, wake = () => {};
+const inView = () => ruleSeen ? null : new Promise(r => wake = r);
+async function tellRules() {
+  for (let i = 0; ; i = (i + 1) % RULES.length) {
+    const [text, folder, inside] = RULES[i];
+    await inView();
+    tree.innerHTML = `<li class="dir">${FOLDER}${folder}<ul>${Object.entries(inside).map(([sub, names]) => `<li>${sub}<ul>${names.map(n => `<li>${n}</li>`).join('')}</ul></li>`).join('')}</ul></li>`;
+    $$('.tree li').forEach((li, n) => li.style.transitionDelay = n * .13 + 's');
+    for (let n = 1; n <= text.length; n++) { typing.textContent = text.slice(0, n); await wait(38); }
+    await wait(250); rule.classList.remove('wait');
+    await wait(4200); await inView();
+    $$('.tree li').forEach(li => li.style.transitionDelay = '0s'); rule.classList.add('wait');
+    await wait(450); typing.textContent = '';
+  }
+}
 if (!calm) {
   rule.classList.add('wait'); typing.textContent = '';
-  const watchRule = new IntersectionObserver(([e]) => {
-    if (!e.isIntersecting) return;
-    watchRule.disconnect(); let n = 0;
-    const key = setInterval(() => {
-      typing.textContent = sentence.slice(0, ++n);
-      if (n === sentence.length) { clearInterval(key); $$('.tree li').forEach((li, i) => li.style.transitionDelay = i * .16 + 's'); rule.classList.remove('wait'); }
-    }, 45);
-  }, {threshold: .5}); watchRule.observe(rule);
+  const watchRule = new IntersectionObserver(([e]) => { ruleSeen = e.isIntersecting; if (ruleSeen) wake(); }, {threshold: .35}); watchRule.observe(rule);
+  tellRules();
 }
 
 /* ---- the local AI switch ---- */

@@ -83,12 +83,13 @@ jobs:
           Set-Content app\__init__.py '__version__ = "1.0.0"'
           python -m PyInstaller sortsense.spec --noconfirm
           if ($LASTEXITCODE -ne 0) { throw 'The build failed' }
+          # closing is tried again: on a slow machine the window may not be there yet
           $app = Start-Process dist\SortSense\SortSense.exe -PassThru
-          Start-Sleep 9; $app.CloseMainWindow() | Out-Null; $app.WaitForExit(30000) | Out-Null   # perhaps during the download
+          Start-Sleep 9; foreach ($i in 1..15) { if ($app.HasExited) { break }; $app.Refresh(); $app.CloseMainWindow() | Out-Null; $app.WaitForExit(2000) | Out-Null }   # perhaps during the download
           Get-ChildItem "$HOME\.sortsense\updates" | Format-Table Name, Length
           $app = Start-Process dist\SortSense\SortSense.exe -PassThru
           foreach ($i in 1..40) { Start-Sleep 3; if (Test-Path "$HOME\.sortsense\updates\SortSense-Setup.exe") { break } }
-          Start-Sleep 3; $app.CloseMainWindow() | Out-Null; $app.WaitForExit(30000) | Out-Null
+          Start-Sleep 3; foreach ($i in 1..15) { if ($app.HasExited) { break }; $app.Refresh(); $app.CloseMainWindow() | Out-Null; $app.WaitForExit(2000) | Out-Null }
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{5C1D8213-9E4B-4E38-A32B-975F78DE26A1}_is1'
           foreach ($i in 1..30) { Start-Sleep 3; $now = (Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion; if ($now) { break } }
           Get-Content "$HOME\.sortsense\sortsense.log" -Tail 30
