@@ -94,11 +94,15 @@ function frame(t) {
   if ($('#say').textContent !== CHAPTERS[c][2]) $('#say').textContent = CHAPTERS[c][2];
   $('#ring').style.strokeDashoffset = 1 - t / END;
 }
-/* quiet clicks, made here instead of loaded, and only when asked for */
-let audio = null, sound = false;
+/* quiet clicks, made here instead of loaded; on from the start, but browsers keep a page silent until its first click or key */
+let audio = null, sound = true;
+try { audio = new AudioContext(); } catch { /* no sound here */ }
+const unhush = () => { if (sound && audio?.state === 'suspended') audio.resume(); };
+for (const e of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(e, unhush, true);
 const CUES = [...FILES.map((_, i) => [.4 + i * .55, 520, .05]), [4.2, 300, .16], [6.1, 760, .06], [6.6, 840, .06], [7.1, 920, .06], [10.1, 240, .1], ...Array.from({length: 9}, (_, i) => [10.6 + i * .18, 1400 + i % 3 * 120, .02]), [12.3, 1040, .2], [15.8, 660, .22],
   ...[1, 2, 3, 4].map(i => [17.1 + i * .7, 660 + i * 70, .16]), [20.7, 880, .16], [22.1, 1300, .03], [24, 440, .2]];
 function beep(freq, long) {
+  if (audio?.state !== 'running') return;
   const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime; o.type = 'sine'; o.frequency.value = freq;
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.09, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + long + .08); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + long + .1);
 }
@@ -116,7 +120,7 @@ function run() {
 }
 $('#play').onclick = () => { wanted = !wanted; run(); };
 $('#chapters').onclick = e => { const b = e.target.closest('button'); if (!b) return; now = CHAPTERS[b.dataset.c][1] + .01; frame(now); wanted = true; run(); };
-$('#sound').onclick = e => { sound = !sound; e.currentTarget.ariaPressed = sound; if (sound) { audio ??= new AudioContext(); audio.resume(); beep(880, .1); } };
+$('#sound').onclick = e => { sound = !sound; e.currentTarget.ariaPressed = sound; if (sound) audio?.resume().then(() => beep(880, .1)); };
 const watchStage = new IntersectionObserver(([e]) => { seen = e.isIntersecting; run(); }, {threshold: .15}); watchStage.observe(stage);
 document.addEventListener('visibilitychange', run);
 new ResizeObserver(measure).observe(stage);
