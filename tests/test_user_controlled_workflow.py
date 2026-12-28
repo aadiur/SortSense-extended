@@ -359,14 +359,13 @@ class TestSafety:
 # ---------------------------------------------------------------------------
 
 class TestEngineStatus:
-    def test_not_installed_is_deterministic(self, monkeypatch):
+    def test_switched_off_is_deterministic(self, monkeypatch):
         import app.analyzer as az
-        monkeypatch.setattr(az, "OLLAMA_INSTALLED", False)
+        monkeypatch.setattr(az.settings, "enable_ai", False)
         assert OllamaServiceManager.engine_state()[0] == "deterministic"
 
     def test_states(self, monkeypatch):
         import app.analyzer as az
-        monkeypatch.setattr(az, "OLLAMA_INSTALLED", True)
         monkeypatch.setattr(az.settings, "enable_ai", True)
         cases = [((False, False, ""), "ollama_unavailable"), ((True, False, ""), "model_missing"),
                  ((True, True, ""), "gemma_active")]

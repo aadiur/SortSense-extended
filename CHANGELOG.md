@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.6
+- The optional local AI works in the installed app. With [Ollama](https://ollama.com) and a model on your computer, turn on "Ask a local AI when unsure" in Preferences. Until now the downloads were built without it.
+- The AI's answer is used only when it is at least as sure as SortSense itself, and it chooses from the same few broad folders.
+
 ## 1.2.5
 - Files are judged by what their words mean, not only by lists of known words: a small table for 240,000 English words says how much each speaks for study, money, work, health, travel, home or books. It is part of the app and needs no internet and no AI model.
 - Question papers, letters and lists in Hindi, Tamil, Telugu, Kannada and Malayalam are recognised.

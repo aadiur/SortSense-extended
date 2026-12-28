@@ -402,7 +402,7 @@ function history_(m) {
   $('#find').oninput = e => { S.find = e.target.value; S.shown = 100; again(); };
   $$('[data-f]').forEach(b => b.onclick = () => { S.filter = b.dataset.f; S.shown = 100; draw(); });
 }
-const AI = {gemma_active: 'Ready. It helps when SortSense is unsure.', model_missing: 'Ollama is running, but this model is not installed. SortSense carries on without it.', ollama_unavailable: 'Ollama is not running. SortSense carries on without it.', request_failed: 'The last request failed. SortSense carries on without it.', not_included: 'This copy of SortSense was built without AI support. It carries on without it.'};
+const AI = {gemma_active: 'Ready. It helps when SortSense is unsure.', model_missing: 'Ollama is running, but this model is not installed. SortSense carries on without it.', ollama_unavailable: 'Ollama is not running. SortSense carries on without it.', request_failed: 'The last request failed. SortSense carries on without it.'};
 async function change(values, quiet) { const s = await attempt(() => api('PATCH', 'settings', values)); await attempt(() => refresh()); if (s && !quiet) toast('Saved'); return s; }
 const bindOptions = r => $$('[data-opt]', r).forEach(b => b.onchange = () => change({[b.dataset.opt]: b.checked}, true));
 function prefs() {

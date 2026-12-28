@@ -189,6 +189,9 @@ function travel(ts) {
 layout(); if (calm) $('#route').textContent = 'Your rules decide first. A clear match is named and moved without a click, a file with no clue waits for you, and any move can be undone.'; else show(); new ResizeObserver(layout).observe(map); document.fonts?.ready.then(layout);
 if (!calm) { const watchMap = new IntersectionObserver(([e]) => { const was = mapOn; mapOn = e.isIntersecting; if (mapOn && !was) requestAnimationFrame(ts => { before = ts; travel(ts); }); }); watchMap.observe(map); }
 
+/* ---- the local AI switch ---- */
+const aiSwitch = $('#aiswitch'), aiSay = on => { aiSwitch.ariaChecked = on; $('.ask').classList.toggle('on', on); $('#aisay').textContent = on ? 'Your model gives a second opinion on unclear files only. Its answer counts when it is at least as sure as SortSense.' : 'Off to begin with. No model to download, nothing to set up.'; };
+aiSwitch.onclick = () => aiSay(aiSwitch.ariaChecked !== 'true'); aiSay(false);
 $('#copy').onclick = async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText('sudo apt install ./SortSense.deb'); b.textContent = 'Copied'; } catch { getSelection().selectAllChildren($('.cmd code')); b.textContent = 'Selected'; } setTimeout(() => b.textContent = 'Copy', 1600); };
 window.filmAt = t => { wanted = false; run(); now = t; frame(t); };
 }

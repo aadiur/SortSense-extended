@@ -4,24 +4,24 @@ Document analysis entry point, plus the optional Gemma (Ollama) adapter.
     NormalizedDocument -> safe_analyze_document() -> DocumentAnalysis
 
 The deterministic engine in ``app/heuristics.py`` is the product. Everything about
-Ollama in this module is opt-in: with ``settings.enable_ai`` off (the default) the
-``ollama`` package is never imported and no connection is ever attempted.
+Ollama in this module is opt-in: with ``settings.enable_ai`` off (the default) no connection is ever
+attempted. Ollama is spoken to over its local HTTP interface, so no extra package is needed.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import logging
 import time
-import urllib.error
 import urllib.request
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
 from app.analysis_models import DocumentAnalysis
 from app.config import settings
+from app.courses import broad_folder
 from app.heuristics import deterministic_analyze_document
 from app.naming import clean_filename
 
@@ -29,9 +29,6 @@ if TYPE_CHECKING:
     from app.document import NormalizedDocument
 
 logger = logging.getLogger(__name__)
-
-# Only looked up here; the package itself is imported on first real use (see _make_client).
-OLLAMA_INSTALLED = importlib.util.find_spec("ollama") is not None
 
 # The deterministic result is good enough not to ask the AI.
 _SURE = 0.85
@@ -48,7 +45,8 @@ Return structured information matching the provided JSON schema exactly.
 
 Rules:
 - Do not invent facts not present in the document.
-- Generate a clear, safe `new_filename` and short `category`.
+- Generate a clear, safe `new_filename`.
+- `category` is one of: Education, Finance, Work, Personal, Medical, Travel. Use "General" when none fits.
 - If a piece of information is unavailable, omit it rather than guessing.
 - Confidence represents your confidence in the overall classification quality.
 - Do not expose internal chain-of-thought. Only return the final JSON object.\
@@ -108,9 +106,6 @@ class OllamaServiceManager:
         Check if Ollama service is reachable AND the configured model is installed.
         Returns (is_server_up, is_model_ready, status_message).
         """
-        if not OLLAMA_INSTALLED:
-            return False, False, "Ollama package is not installed."
-
         target_model = (model_name or settings.gemma_model).strip()
         now = time.time()
 
@@ -174,8 +169,6 @@ class OllamaServiceManager:
         """
         if not settings.enable_ai:
             return "deterministic", "Offline Engine Ready"
-        if not OLLAMA_INSTALLED:
-            return "deterministic", "Offline Engine Ready (Ollama not installed)"
         server_up, model_ready, _msg = cls.check_service_status()
         if not server_up:
             return "ollama_unavailable", "Ollama Unavailable - using the offline engine"
@@ -216,12 +209,22 @@ def _build_user_prompt(document: "NormalizedDocument") -> str:
     )
 
 
-def _make_client():
-    """Create an Ollama client pointed at the configured host (imports the package on first use)."""
-    if not OLLAMA_INSTALLED:
-        raise OllamaUnavailableError("The 'ollama' Python library is not installed.")
-    import ollama
-    return ollama.Client(host=settings.ollama_host, timeout=settings.ollama_timeout)
+class _OllamaClient:
+    """The one call SortSense makes to Ollama: a chat that answers in a given JSON shape."""
+
+    def __init__(self, host: str, timeout: float) -> None:
+        self.url, self.timeout = f"{host.rstrip('/')}/api/chat", timeout
+
+    def chat(self, **request) -> SimpleNamespace:
+        call = urllib.request.Request(self.url, json.dumps(request).encode("utf-8"),
+                                      {"Content-Type": "application/json", "User-Agent": "SortSense"})
+        with urllib.request.urlopen(call, timeout=self.timeout) as answer:
+            message = json.loads(answer.read().decode("utf-8")).get("message") or {}
+        return SimpleNamespace(message=SimpleNamespace(content=message.get("content")))
+
+
+def _make_client() -> _OllamaClient:
+    return _OllamaClient(settings.ollama_host, settings.ollama_timeout)
 
 
 def safe_analyze_document(document: "NormalizedDocument") -> DocumentAnalysis:
@@ -229,15 +232,22 @@ def safe_analyze_document(document: "NormalizedDocument") -> DocumentAnalysis:
     Analyze a document. The deterministic engine always runs and normally decides alone.
 
     Gemma is consulted only when the user enabled it, Ollama is ready, and the
-    deterministic result is too uncertain to act on. Any Gemma failure keeps the
-    deterministic result.
+    deterministic result is uncertain. Its answer counts only when it is at least as sure.
+    Any Gemma failure keeps the deterministic result.
     """
     analysis = deterministic_analyze_document(document)
     if (analysis.confidence >= _SURE or not document.text.strip()
             or not OllamaServiceManager.is_available()):
         return analysis
     try:
-        return analyze_document(document)
+        second = analyze_document(document)
+        if second.confidence < analysis.confidence:
+            return analysis
+        if broad_folder(analysis.category, bool(analysis.subject)) == second.category:
+            # Both mean the same: keep the type and subject that the user's rules are matched against
+            second = second.model_copy(update={"document_type": analysis.document_type,
+                                               "subject": analysis.subject or second.subject})
+        return second
     except Exception as exc:  # any Gemma failure must degrade to deterministic, never crash
         logger.warning("Gemma failed for '%s' (%s); keeping the deterministic result", document.file_name, exc)
         OllamaServiceManager.mark_offline()
@@ -261,13 +271,7 @@ def analyze_document(
     if fallback_on_error and not OllamaServiceManager.is_available():
         return deterministic_analyze_document(document)
 
-    try:
-        client = _make_client()
-    except OllamaUnavailableError:
-        if fallback_on_error:
-            return deterministic_analyze_document(document)
-        raise
-
+    client = _make_client()
     schema = DocumentAnalysis.model_json_schema()
 
     messages = [

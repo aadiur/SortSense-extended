@@ -182,9 +182,9 @@ def preview(engine: SortSenseEngine = Engine) -> dict:
 @router.get("/ai")
 def ai_state() -> dict:
     """Whether the optional local AI can be used. May take a moment: it asks Ollama."""
-    from app.analyzer import OLLAMA_INSTALLED, OllamaServiceManager
+    from app.analyzer import OllamaServiceManager
     state, _ = OllamaServiceManager.engine_state()
-    return {"state": "not_included" if settings.enable_ai and not OLLAMA_INSTALLED else state}
+    return {"state": state}
 
 
 @router.get("/settings")

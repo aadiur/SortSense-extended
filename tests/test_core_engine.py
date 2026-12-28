@@ -576,11 +576,10 @@ class TestNoAIByDefault:
         assert home.run("x1.txt", PLAIN).status == PENDING  # asked, failed, and nothing broke
         assert asked == ["x1.txt"]
 
-    def test_app_runs_with_the_package_missing(self, tmp_path):
-        """A fresh interpreter in which 'import ollama' and any network use would fail."""
+    def test_app_runs_without_any_network(self, tmp_path):
+        """A fresh interpreter in which any network use would fail."""
         code = (
             "import sys, socket, pathlib\n"
-            "sys.modules['ollama'] = None\n"
             "def no(*a, **k): raise AssertionError('network used')\n"
             "socket.create_connection = no\n"
             "from app.engine import SortSenseEngine\n"

@@ -273,3 +273,65 @@ class TestAnalyzeDocument:
         assert inv_res.category == "Finance"
         assert inv_res.confidence >= 0.85
         assert "Tax_Invoice" in inv_res.new_filename
+
+
+class TestOllamaOverHttp:
+    """Against a stand-in for Ollama on a real local port."""
+
+    @pytest.fixture
+    def ollama(self, monkeypatch):
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from types import SimpleNamespace
+
+        from app.analyzer import OllamaServiceManager
+        from app.config import settings
+        box = SimpleNamespace(asked=[], answer={**VALID_ANALYSIS_DICT, "category": "Personal", "confidence": 0.95})
+
+        class Handler(BaseHTTPRequestHandler):
+            def _send(self, body):
+                data = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                self._send({"models": [{"name": settings.gemma_model}]})
+
+            def do_POST(self):
+                box.asked.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                self._send({"message": {"role": "assistant", "content": json.dumps(box.answer)}})
+
+            def log_message(self, *_):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        monkeypatch.undo()  # tests normally run with the AI forced off
+        monkeypatch.setattr(settings, "enable_ai", True)
+        monkeypatch.setattr(settings, "ollama_host", f"http://127.0.0.1:{server.server_port}/")
+        OllamaServiceManager.reset()
+        yield box
+        server.shutdown()
+        server.server_close()
+        OllamaServiceManager.reset()
+
+    @staticmethod
+    def _unclear():
+        return NormalizedDocument(file_path="/tmp/q.txt", file_name="q.txt", extension="txt", content_type="text/plain",
+                                  text="qwv brrt xoq", character_count=12, page_count=None, extraction_status="ok")
+
+    def test_unclear_file_is_asked_about(self, ollama):
+        from app.analyzer import OllamaServiceManager, safe_analyze_document
+        result = safe_analyze_document(self._unclear())
+        assert (result.source, result.category) == ("gemma", "Personal")
+        path, request = ollama.asked[0]
+        assert path == "/api/chat" and request["stream"] is False and "qwv brrt xoq" in request["messages"][1]["content"]
+        assert OllamaServiceManager.engine_state()[0] == "gemma_active"
+
+    def test_a_less_sure_answer_is_not_used(self, ollama):
+        from app.analyzer import safe_analyze_document
+        ollama.answer["confidence"] = 0.0
+        assert safe_analyze_document(self._unclear()).source == "deterministic"
+        assert len(ollama.asked) == 1

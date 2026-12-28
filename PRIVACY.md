@@ -13,9 +13,9 @@ your internet address; see [GitHub's privacy statement](https://docs.github.com/
 To turn this off, set the environment variable `SORTSENSE_AUTO_UPDATE=false`.
 
 ## Only if you switch it on
-The downloads offered here contain no AI model and no AI client. If you run SortSense from its source code
-and turn on the optional Ollama support, the text of a document is given to the Ollama address you
-configured, which is your own computer unless you change it.
+SortSense contains no AI model. If you turn on **Ask a local AI when unsure** in Preferences, the name and text of
+an unclear document are given to Ollama at the address shown there, which is your own computer unless you
+change it.
 
 ## What is kept on your computer
 Settings, rules, history, a log and `memory.json` (the most frequent words of up to 400 files it has filed, so that

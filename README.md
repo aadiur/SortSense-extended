@@ -343,8 +343,7 @@ The demo covers: launching the app, dropping a test PDF into the watched directo
 - **[`fastapi`](https://github.com/fastapi/fastapi) (MIT) and [`uvicorn`](https://github.com/encode/uvicorn) (BSD-3-Clause):** The local API between the screens and the engine.
 - **[Outfit](https://github.com/Outfitio/Outfit-Fonts) and [Hepta Slab](https://github.com/mjlagattuta/Hepta-Slab) (OFL 1.1):** Fonts, included in the app.
 - **[`pydantic`](https://github.com/pydantic/pydantic) (MIT):** Data validation — used for all structured data models across the pipeline.
-- **[`ollama-python`](https://github.com/ollama/ollama-python) (MIT):** Optional Python client for the local Ollama daemon (`requirements-ai.txt`).
-- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 549 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
+- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 551 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
 
 ## Setup and Usage
 
@@ -445,7 +444,7 @@ python -m app.main --serve            # the same, plus the REST API on http://12
 
 ### Running the Test Suite
 
-The SortSense automated test suite contains **549 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package, nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
+The SortSense automated test suite contains **551 unit, integration, and security tests**. They run offline and need neither Ollama nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
 
 ```bash
 # Run the entire test suite
@@ -462,7 +461,7 @@ pytest -v
 
 - **Formats and service (`tests/test_formats_and_service.py`):** Office files, scans and photos, damaged and hostile files, saved settings, memory between launches, and the REST API.
 - **Core product, end to end (`tests/test_core_engine.py`):** Content-based naming, live folder discovery, plain-language rules, real filesystem watching, review, undo, move safety, and AI staying off by default.
-- **Offline & Zero-Ollama Usability (`tests/test_offline_mode.py`):** Missing Ollama package, unreachable daemon failover, evidence-based confidence scoring, ambiguous file review isolation, Mode B manual independence, fast health-check cooldown, and end-to-end plan/execute/undo rollback.
+- **Offline & Zero-Ollama Usability (`tests/test_offline_mode.py`):** No Ollama, unreachable daemon failover, evidence-based confidence scoring, ambiguous file review isolation, Mode B manual independence, fast health-check cooldown, and end-to-end plan/execute/undo rollback.
 - **Natural Language Parsing & Rules (`tests/test_instruction_parser.py`, `tests/test_rule_manager.py`, `tests/test_rule_matcher.py`):** Structured rule extraction, invalid model outputs, ambiguous input clarification, atomic JSON persistence, and multi-factor rule matching.
 - **Intent Models & Configuration (`tests/test_intent_models.py`, `tests/test_config.py`):** Pydantic schemas, validation constraints, and configurable academic year calculation.
 - **Destination Intelligence & Organization Modes (`tests/test_destination_resolver.py`, `tests/test_modes_integration.py`):** Mode A (AI-Directed), Mode B (Manual Destination), Mode C (Hybrid), manual overrides, and 5-tier conflict resolution.
@@ -510,8 +509,7 @@ Everything in SortSense works without Ollama, and AI is off by default. To add a
    ollama pull gemma4:e4b
    ```
    *(To use standard models like `gemma2:2b`, set the environment variable `SORTSENSE_GEMMA_MODEL=gemma2:2b`)*
-3. Running from source? Install the client: `pip install -r requirements-ai.txt`.
-4. Set `SORTSENSE_ENABLE_AI=true` before launching, or use the switch in **Preferences**.
+3. Turn on **Ask a local AI when unsure** in **Preferences** (or set `SORTSENSE_ENABLE_AI=true` before launching).
 
 If Ollama is later stopped or removed, SortSense carries on with the offline engine.
 
