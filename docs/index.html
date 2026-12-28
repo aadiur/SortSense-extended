@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><title>SortSense</title>
 <meta name="description" content="SortSense reads each new download, gives it a name you can search for and moves it to the right folder. It works offline on Windows and Ubuntu.">
+<meta property="og:title" content="SortSense: downloads that file themselves"><meta property="og:description" content="Reads each new download, names it and moves it to the right folder. Free, offline, for Windows and Ubuntu.">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b1c1e">
 <link rel="icon" href="img/icon.png"><link rel="preload" href="fonts/hepta-slab.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"><script>try{document.documentElement.dataset.theme=localStorage.sortsenseLook||"dark"}catch{}</script></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -35,8 +36,9 @@
 <section id="flow"><div class="head"><h2>What happens to a file</h2><p>From the moment it lands in Downloads.</p></div>
 <div class="board"><p id="route"></p><div id="map"><svg id="lines" aria-hidden="true"></svg></div></div></section>
 
-<section id="say-it"><div><h2>Want it your way? Just say so.</h2><p>SortSense works from the first minute without any setup. When you do want something in a certain place, write it as a sentence. Your rules always come first.</p></div>
-<ul><li><q>Put electricity bills in Bills by year</q><span>Bills <em>›</em> 2026</span></li><li><q>Move all invoices into Finance</q><span>Finance</span></li><li><q>Put COA files in Education</q><span>Education</span></li></ul></section>
+<section id="say-it"><div><h2>Already have your own system?</h2><p>Type it the way you would tell a person. SortSense follows your rule before it decides anything itself. No rules yet? It sorts without them.</p></div>
+<div class="rule"><p class="type"><span id="typed">Put electricity bills in Bills by year</span><i></i></p>
+<ul class="tree"><li class="dir"><svg aria-hidden="true"><use href="#folder"/></svg>Bills<ul><li>2025<ul><li>Electricity_Bill_December_2025.pdf</li></ul></li><li>2026<ul><li>Electricity_Bill_September_2026.pdf</li><li>Electricity_Bill_October_2026.pdf</li></ul></li></ul></li></ul></div></section>
 
 <section id="private"><h2>Your files stay with you</h2>
 <ul><li><b>Nothing is uploaded</b>Your files are read, named and moved on your own computer.</li><li><b>No account</b>There is nothing to sign up for and nothing to pay for.</li><li><b>It goes online for one thing</b>It asks GitHub for a newer version, so it can keep itself up to date.</li></ul></section>

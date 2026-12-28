@@ -189,6 +189,20 @@ function travel(ts) {
 layout(); if (calm) $('#route').textContent = 'Your rules decide first. A clear match is named and moved without a click, a file with no clue waits for you, and any move can be undone.'; else show(); new ResizeObserver(layout).observe(map); document.fonts?.ready.then(layout);
 if (!calm) { const watchMap = new IntersectionObserver(([e]) => { const was = mapOn; mapOn = e.isIntersecting; if (mapOn && !was) requestAnimationFrame(ts => { before = ts; travel(ts); }); }); watchMap.observe(map); }
 
+/* ---- a rule is typed once it is in view, then its folders fill ---- */
+const rule = $('.rule'), typing = $('#typed'), sentence = typing.textContent;
+if (!calm) {
+  rule.classList.add('wait'); typing.textContent = '';
+  const watchRule = new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) return;
+    watchRule.disconnect(); let n = 0;
+    const key = setInterval(() => {
+      typing.textContent = sentence.slice(0, ++n);
+      if (n === sentence.length) { clearInterval(key); $$('.tree li').forEach((li, i) => li.style.transitionDelay = i * .16 + 's'); rule.classList.remove('wait'); }
+    }, 45);
+  }, {threshold: .5}); watchRule.observe(rule);
+}
+
 /* ---- the local AI switch ---- */
 const aiSwitch = $('#aiswitch'), aiSay = on => { aiSwitch.ariaChecked = on; $('.ask').classList.toggle('on', on); $('#aisay').textContent = on ? 'Your model gives a second opinion on unclear files only. Its answer counts when it is at least as sure as SortSense.' : 'Off to begin with. No model to download, nothing to set up.'; };
 aiSwitch.onclick = () => aiSay(aiSwitch.ariaChecked !== 'true'); aiSay(false);
