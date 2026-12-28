@@ -25,15 +25,15 @@ const FILES = [
   ['DOC-WA0012.pdf', 'Electricity_Bill_September_2026.pdf', 'Finance'], ['LDUR (1).pptx', 'LDUR.pptx', 'Education'],
   ['7012807890.pdf', 'Train_Ticket_2026-12-31.pdf', 'Travel'], ['scan_003.pdf', 'Lipid_Profile_July_2026.pdf', 'Medical'], ['x7.docx', 'Pepper_Rasam.docx', 'Personal']];
 const SHELF = ['Education', 'Finance', 'Travel', 'Medical', 'Work', 'Personal'], END = 26;
-const CHAPTERS = [['A file arrives', 0, 'Its name is DOC-WA0012.pdf, which tells you nothing.'], ['SortSense reads it', 4, 'It is an electricity bill for September 2026.'],
-  ['It gets a clear name', 9.2, 'Now you can find it by searching for “electricity”.'], ['It goes to its folder', 13, 'The bill is in Finance, and the other files follow.'], ['You can undo it', 20, 'One click puts it back under its old name.']];
+const CHAPTERS = [['Save', 0, 'New files land in Downloads with names that tell you nothing.'], ['Read', 4, 'SortSense opens the file and finds the words that matter.'], ['Name', 9.2, 'A useless name becomes one you can search for.'],
+  ['File', 13, 'It moves to the right folder, and the rest follow.'], ['Undo', 20, 'Changed your mind? One click puts it back.']];
 const stage = $('#stage'), world = $('#world'), film = $('.film'), doc = $('#doc'), marks = $$('#doc mark'), found = $$('#found span'), note = $('#note'), mouse = $('#mouse'), name = $('#name');
 const kind = f => f.split('.').pop().toUpperCase().replace('PPTX', 'PPT').replace('DOCX', 'DOC');
 $('#rows').innerHTML = FILES.map(f => `<li><span class="kind">${kind(f[0])}</span>${f[0]}</li>`).join('');
 $('#shelf').innerHTML = SHELF.map(f => `<div>${FOLDER}<span>${f}</span></div>`).join('');
 $('#fly').innerHTML = FILES.map(f => `<b>${f[1]}</b>`).join('');
 $('#arcs').innerHTML = FILES.map(() => '<path pathLength="1"/>').join('');
-$('#chapters').innerHTML = CHAPTERS.map((c, i) => `<button data-c="${i}"><b>${c[0]}</b><span><span>${c[2]}</span></span><i></i></button>`).join('');
+$('#chapters').innerHTML = CHAPTERS.map((c, i) => `<button data-c="${i}">${c[0]}<i></i></button>`).join('');
 const rows = $$('#rows li'), shelf = $$('#shelf div'), fly = $$('#fly b'), arcs = $$('#arcs path'), bars = $$('#chapters button');
 const MID = [860, 320];
 let tall = false, W = 0, Hh = 0, routes = [];
@@ -76,7 +76,7 @@ function frame(t) {
   found.forEach((f, i) => { const k = go(t, 6.4 + i * .6, 6.9 + i * .6) * (1 - go(t, 8.9, 9.3)); f.style.opacity = k; f.style.transform = `translateX(${(1 - k) * -26}px)`; });
   const tag = go(t, 9.2, 9.8) * (1 - go(t, 14.2, 14.6)); name.style.opacity = tag; name.style.transform = `translateY(${(1 - tag) * 24}px)`;
   name.children[0].style.setProperty('--w', 100 * go(t, 10, 10.4) + '%'); name.children[1].textContent = typed(FILES[0][1], part(t, 10.5, 12.2));
-  $('#shelf').style.opacity = 1 - .88 * go(t, 5, 5.8) * (1 - go(t, 12.9, 13.6));
+  $('#shelf').style.opacity = go(t, 12.9, 13.6) - go(t, 20, 20.6) + go(t, 22.2, 22.9);
   // the others
   FILES.forEach((_, i) => {
     const start = i ? 16.1 + i * .7 : 14.7, k = i ? go(t, start, start + 1.1) : off, drawn = go(t, start - .7, start), gone = go(t, start + 1, start + 1.7);
@@ -91,6 +91,7 @@ function frame(t) {
   note.lastElementChild.style.transform = `scale(${1 - .1 * Math.sin(Math.PI * press)})`;
   const c = CHAPTERS.findLastIndex(c => t >= c[1]);
   bars.forEach((b, i) => { b.className = i === c ? 'at' : ''; b.lastElementChild.style.setProperty('--w', 100 * part(t, CHAPTERS[i][1], CHAPTERS[i + 1]?.[1] ?? END) + '%'); });
+  if ($('#say').textContent !== CHAPTERS[c][2]) $('#say').textContent = CHAPTERS[c][2];
   $('#ring').style.strokeDashoffset = 1 - t / END;
 }
 /* quiet clicks, made here instead of loaded, and only when asked for */
@@ -110,7 +111,7 @@ function tick(ts) {
   frame(now); requestAnimationFrame(tick);
 }
 function run() {
-  const on = wanted && seen && !document.hidden; film.classList.toggle('playing', wanted); $('#play').ariaLabel = $('#playsay').textContent = wanted ? 'Pause' : 'Play';
+  const on = wanted && seen && !document.hidden; film.classList.toggle('playing', wanted); $('#play').ariaLabel = wanted ? 'Pause' : 'Play';
   if (on && !playing) { playing = true; requestAnimationFrame(ts => { last = ts; tick(ts); }); } else if (!on) playing = false;
 }
 $('#play').onclick = () => { wanted = !wanted; run(); };
