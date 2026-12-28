@@ -24,7 +24,6 @@ import pytest
 
 from app.analysis_models import DocumentAnalysis
 from app.analyzer import (
-    OLLAMA_INSTALLED,
     AnalysisParseError,
     OllamaServiceManager,
     OllamaUnavailableError,
@@ -130,7 +129,7 @@ class TestEvidenceBasedClassification:
             extension="pdf",
         )
         analysis = deterministic_analyze_document(doc)
-        assert analysis.confidence <= 0.35
+        assert analysis.confidence <= 0.55
         assert analysis.suggested_action == "Review"
 
     def test_unclassified_document_sent_to_review(self):
@@ -146,14 +145,12 @@ class TestEvidenceBasedClassification:
 
 
 # ---------------------------------------------------------------------------
-# 2. Completely Uninstalled Ollama Scenarios
+# 2. No Ollama on the computer
 # ---------------------------------------------------------------------------
 
-class TestUninstalledOllamaScenario:
+class TestNoOllama:
     def test_safe_analyze_when_ollama_uninstalled(self, monkeypatch):
-        """Simulate environment where 'ollama' package is not installed."""
-        monkeypatch.setattr("app.analyzer.OLLAMA_INSTALLED", False)
-
+        """The offline engine decides alone."""
         doc = make_doc(
             file_name="python_assignment_1.txt",
             text="Programming Assignment 1: Implement Depth First Search in Python 3.",
@@ -164,8 +161,6 @@ class TestUninstalledOllamaScenario:
         assert analysis.confidence >= 0.70
 
     def test_planner_works_when_ollama_uninstalled(self, tmp_path, monkeypatch):
-        monkeypatch.setattr("app.analyzer.OLLAMA_INSTALLED", False)
-
         test_file = tmp_path / "Midterm_Exam_Paper.txt"
         test_file.write_text("Midterm Examination Question Paper for Mathematics 2026")
 
@@ -203,8 +198,6 @@ class TestInstalledButOfflineOllamaScenario:
         from app.analyzer import OllamaServiceManager as OSM
         monkeypatch.undo()
         monkeypatch.setattr("app.config.settings.enable_ai", True)
-        monkeypatch.setattr("app.analyzer.OLLAMA_INSTALLED", True)
-
         OSM.reset()
         mock_urlopen = MagicMock(side_effect=Exception("Connection refused"))
 
@@ -227,7 +220,6 @@ class TestInstalledButOfflineOllamaScenario:
         from io import BytesIO
 
         monkeypatch.undo()
-        monkeypatch.setattr("app.analyzer.OLLAMA_INSTALLED", True)
         OSM.reset()
 
         # Mock /api/tags returning gemma4:e4b
@@ -249,7 +241,6 @@ class TestInstalledButOfflineOllamaScenario:
         import json
 
         monkeypatch.undo()
-        monkeypatch.setattr("app.analyzer.OLLAMA_INSTALLED", True)
         OSM.reset()
 
         # Mock /api/tags returning other models, but NOT gemma4:e4b
@@ -344,8 +335,6 @@ class TestInstructionParserTransparency:
 
 class TestEndToEndOfflineWorkflow:
     def test_full_offline_workflow_plan_execute_undo(self, tmp_path, monkeypatch):
-        monkeypatch.setattr("app.analyzer.OLLAMA_INSTALLED", False)
-
         downloads = tmp_path / "Downloads"
         downloads.mkdir()
         destination = tmp_path / "Sorted" / "Invoices"

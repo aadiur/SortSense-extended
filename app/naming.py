@@ -108,15 +108,50 @@ def clean_filename(raw: str, original_name: str) -> str:
     return f"{base}{ext}"
 
 
-def choose_filename(original_name: str, suggested: str, *, force: bool = False, keep: bool = False) -> str:
+_COPY_MARK = re.compile(r"(?:\s*\(\d{1,3}\)|\s+-\s+Copy)+$", re.I)
+
+
+def tidy_filename(name: str) -> str:
+    """A good name without what the browser added: 'Sales plan (3).pptx' -> 'Sales plan.pptx'."""
+    path = Path(name)
+    stem = re.sub(r"%20|\s+", " ", _COPY_MARK.sub("", path.stem)).strip()
+    return f"{stem}{path.suffix}" if stem else name
+
+
+# Real words, but every second file has them
+_WEAK_WORDS = frozenset("""practical record tutorial deck slides presentation unit chapter module sheet class project plan list card
+    ticket agreement contract letter booking manual guide summary details info application lecture notes course""".split())
+
+
+def _telling_words(name: str) -> set[str]:
+    stem = _APP_NAMES.sub(" ", _HEX.sub(" ", _UUID.sub(" ", Path(name).stem)))
+    words = set()
+    for chunk in re.split(r"[^\w]+|_", stem):
+        if _looks_random(chunk) or re.search(r"\d", chunk) and chunk.isupper():
+            continue  # codes and ids
+        for token in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[^\W\d_a-zA-Z][^\W\d_]*", chunk):
+            if _informative(token) and token.lower() not in _WEAK_WORDS and (len(token) > 3 or not token.isascii()):
+                words.add(token.lower())
+    return words
+
+
+def says_enough(name: str) -> bool:
+    """True when at least two real words tell what the file is: 'Sales plan', not 'CAS_nov26' or 'HT_23CSE114'."""
+    return len(_telling_words(name)) >= 2
+
+
+def choose_filename(original_name: str, suggested: str, *, force: bool = False, keep: bool = False, sure: bool = False) -> str:
     """
     Apply the rename policy.
 
-    A descriptive original is left exactly as it is; a generic one takes the
-    content-based suggestion. ``force``/``keep`` carry an explicit user rule.
+    A descriptive original only loses a copy number; a generic one takes the
+    content-based suggestion. ``force``/``keep`` carry an explicit user rule. When the content is
+    clear (``sure``), it also replaces a name that hardly says anything.
     """
-    if keep or not (suggested or "").strip():
+    if keep:
         return original_name
-    if not force and not is_generic_filename(original_name):
-        return original_name
+    if sure and not force and not says_enough(original_name):  # but 'Lecture notes' is no better than 'Gemmology notes'
+        force = len(_telling_words(suggested or "")) >= len(_telling_words(original_name))
+    if not (suggested or "").strip() or not force and not is_generic_filename(original_name):
+        return tidy_filename(original_name) if not is_generic_filename(original_name) else original_name
     return clean_filename(suggested, original_name)

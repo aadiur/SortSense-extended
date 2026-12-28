@@ -1,9 +1,4 @@
-"""
-SortSense — Windows Desktop Application Launcher.
-
-Primary entry point for packaged desktop distributions and direct execution.
-Enables Windows Per-Monitor High-DPI awareness for crisp rendering on modern displays.
-"""
+"""SortSense desktop launcher: opens the window. Also --version and --smoke-test."""
 
 from __future__ import annotations
 
@@ -11,134 +6,121 @@ import os
 import sys
 from pathlib import Path
 
-# Ensure application base directory is in sys.path
 BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-# Windows DPI awareness configuration
-if sys.platform == "win32":
-    try:
-        import ctypes
-        # Try Per-Monitor V2 (PROCESS_PER_MONITOR_DPI_AWARE_V2 = 2) or System (1)
-        try:
-            ctypes.windll.shcore.SetProcessDpiAwareness(2)
-        except Exception:
-            ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    except Exception:
-        # Fall back gracefully on older Windows builds
-        pass
+# A windowed Windows program has no console, and some libraries write to it regardless
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
 
-def run_smoke_test() -> int:
-    """Headless verification of real GUI workflows and organization engine."""
-    import tempfile
-    import shutil
-    from pathlib import Path
+def _use_temporary_data(folder: Path) -> None:
+    """Nothing of the user's may be touched: no real rules, downloads or folders."""
     from app.config import settings
+    for name in ("Downloads", "sorted"):
+        (folder / name).mkdir()
+    os.environ["SORTSENSE_SETTINGS_FILE"] = str(folder / "settings.json")
+    os.environ["SORTSENSE_WATCHED_DIR"] = str(folder / "Downloads")
+    os.environ["SORTSENSE_FOLDER_ROOTS"] = str(folder / "sorted")
+    settings.sorted_base_dir = folder / "sorted"
+    for name in ("rules", "history", "state"):
+        setattr(settings, f"{name}_file", folder / f"{name}.json")
 
-    # Nothing of the user's may be touched: no real rules, downloads or folders
-    temp_dir = Path(tempfile.mkdtemp(prefix="sortsense_smoketest_")).resolve()
-    (temp_dir / "watched").mkdir()
-    os.environ["SORTSENSE_WATCHED_DIR"] = str(temp_dir / "watched")
-    os.environ["SORTSENSE_FOLDER_ROOTS"] = str(temp_dir / "sorted")
-    settings.sorted_base_dir = temp_dir / "sorted"
-    settings.rules_file = temp_dir / "rules.json"
-    settings.history_file = temp_dir / "history.json"
-    settings.state_file = temp_dir / "state.json"
 
-    from app.analyzer import safe_analyze_document
-    from app.gui import SortSenseApp
-    from app.ingestion import ingest_file
-    from app.intent.models import OrganizationRule, RuleCondition, RuleDestination
+def run_smoke_test(window: bool = True) -> int:
+    """
+    Check an installed copy on temporary data: file a document by a rule and undo it through the
+    same API the screens use, then open the real window and wait until its first screen is drawn.
+    """
+    import shutil
+    import tempfile
+    import time
+    import urllib.request
 
-    print("[SMOKE TEST] Initializing SortSenseApp...")
-    app = SortSenseApp()
-    app.update()
-
+    folder = Path(tempfile.mkdtemp(prefix="sortsense_smoketest_")).resolve()
+    saved_env = dict(os.environ)
+    from app.config import settings
+    saved = {n: getattr(settings, n) for n in ("sorted_base_dir", "rules_file", "history_file", "state_file")}
+    engine = server = None
     try:
-        src_dir = temp_dir / "incoming"
-        dst_dir = temp_dir / "organized"
-        src_dir.mkdir(parents=True)
-        dst_dir.mkdir(parents=True)
-
-        # Ensure test isolation: isolate rule and history managers to temp directory
-        from app.intent import RuleManager, HistoryManager, SafeFileExecutor
-        app.rule_manager = RuleManager(storage_path=temp_dir / "smoke_rules.json")
-        app.history_manager = HistoryManager(history_file=temp_dir / "smoke_history.json")
-        app.executor = SafeFileExecutor(history_manager=app.history_manager)
-
-        # 1. Create a sample test file
-        test_file = src_dir / "tax_invoice_2026.txt"
-        test_file.write_text("Invoice dummy content for offline packaging test", encoding="utf-8")
-
-        # 2. Test rule creation and persistence workflow
-        print("[SMOKE TEST] Testing rule creation and persistence...")
-        rule = OrganizationRule(
-            rule_name="Invoices Rule",
-            conditions=RuleCondition(keywords=["invoice", "tax"]),
-            destination=RuleDestination(root=str(dst_dir / "Invoices"))
-        )
-        app.rule_manager.add_rule(rule)
-        all_rules = app.rule_manager.get_all_rules()
-        assert any(r.rule_name == "Invoices Rule" for r in all_rules), "Failed to save rule"
-        print("[SMOKE TEST] Rule persisted successfully.")
-
-        # 3. Test ingestion and offline analysis
-        print("[SMOKE TEST] Testing document ingestion & offline analysis...")
-        norm_doc = ingest_file(test_file)
-        analysis = safe_analyze_document(norm_doc)
-        print(f"[SMOKE TEST] Analyzed document offline: category='{analysis.category}', confidence={analysis.confidence:.2f}")
-
-        # 4. Test rule matching
-        print("[SMOKE TEST] Testing rule matcher...")
-        from app.intent import RuleMatcher
-        rule_matcher = RuleMatcher(academic_config=app.academic_config)
-        match_result = rule_matcher.match(norm_doc, analysis, [rule])
-        assert match_result.matched_rule is not None, f"Rule matching failed: {match_result.explanation}"
-        assert match_result.matched_rule.rule_name == "Invoices Rule"
-        print(f"[SMOKE TEST] Rule matched successfully: {match_result.matched_rule.rule_name}")
-
-        # 5. Test safe file execution workflow
-        print("[SMOKE TEST] Testing safe file execution...")
-        executed_record = app.executor.execute_move(
-            source_path=test_file,
-            destination_dir=dst_dir / "Invoices",
-            destination_filename=test_file.name,
-            rule=match_result.matched_rule,
-            mode_name="Manual Destination"
-        )
-        assert (dst_dir / "Invoices" / "tax_invoice_2026.txt").exists(), "File move execution failed"
-        assert not test_file.exists(), "Source file still exists after move"
-        print("[SMOKE TEST] File moved safely to target folder.")
-
-        # 6. Test History & Undo workflow
-        print("[SMOKE TEST] Testing History and Undo workflow...")
-        success, msg = app.executor.undo_operation(executed_record.operation_id)
-        assert success, f"Undo failed: {msg}"
-        assert test_file.exists(), "File was not restored by undo"
-        assert not (dst_dir / "Invoices" / "tax_invoice_2026.txt").exists(), "Destination file still present after undo"
-        print("[SMOKE TEST] History recorded and undo succeeded. File restored.")
-
-        # 7. The language file for scans must be part of the package
+        _use_temporary_data(folder)
+        from app.desktop import Server, open_window
+        from app.engine import SortSenseEngine
+        from app.ingestion import ingest_file
         from app.resources import get_resource_path
+
+        engine = SortSenseEngine()
+        engine.add_instruction("Move all invoices into Bills")
+        server = Server(engine)
+        server.start()
+
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+        def call(method: str, path: str) -> bytes:
+            request = urllib.request.Request(f"http://127.0.0.1:{server.port}{path}", method=method,
+                                             headers={"X-SortSense-Key": server.key})
+            with opener.open(request, timeout=20) as answer:
+                return answer.read()
+
+        original = folder / "Downloads" / "scan0001.txt"
+        original.write_text("Tax Invoice\nInvoice Number: INV-9\nBill To: A Customer\nTotal Due: 90\n", encoding="utf-8")
+        call("POST", "/organize-existing")
+        deadline = time.monotonic() + 60
+        while not (moved := engine.history.get_history()) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        assert moved and not original.exists(), "The file was not filed"
+        assert Path(moved[0].destination_path).parent.name == "Bills", f"Wrong folder: {moved[0].destination_path}"
+        call("POST", f"/history/{moved[0].operation_id}/undo")
+        assert original.exists(), "Undo did not bring the file back"
+
+        for name in ("/", "/app.js", "/style.css", "/fonts/outfit.woff2"):
+            assert call("GET", name), f"{name} is missing"
         assert get_resource_path("assets/tessdata/eng.traineddata").is_file(), "Text recognition data is missing"
         assert ingest_file(get_resource_path("assets/icon.png")).extraction_status == "unsupported"
 
-        # 8. Clean up rule from storage
-        app.rule_manager.delete_rule(rule.id)
+        if window:
+            drawn = []
 
-        # 9. Verify clean shutdown protocol
-        print("[SMOKE TEST] Testing clean shutdown protocol...")
-        app._on_closing()
-        print("[SMOKE TEST] ALL WORKFLOWS PASSED CLEANLY.")
+            def close_when_drawn(win) -> None:
+                drawn.append(server.ready.wait(60))
+                time.sleep(1)
+                if picture := saved_env.get("SORTSENSE_SMOKE_PICTURE"):
+                    from PIL import ImageGrab
+                    time.sleep(7)  # let the opening animation finish
+                    try:
+                        ImageGrab.grab().save(picture)
+                    except Exception as exc:
+                        print(f"No picture: {exc}", file=sys.stderr)
+                win.destroy()
+
+            open_window(server, close_when_drawn)
+            assert drawn == [True], "The window did not show the first screen"
+        print("Smoke test passed")
         return 0
+    except Exception as exc:
+        import traceback
+        report = traceback.format_exc()
+        print(report, file=sys.stderr)
+        if target := saved_env.get("SORTSENSE_SMOKE_REPORT"):  # a windowed program has nowhere to print
+            Path(target).write_text(report, encoding="utf-8")
+        print(f"Smoke test failed: {exc}", file=sys.stderr)
+        return 1
     finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        if engine is not None:
+            engine.stop(timeout=1.0)
+        if server is not None:
+            server.stop()
+        for name, value in saved.items():
+            setattr(settings, name, value)
+        os.environ.clear()
+        os.environ.update(saved_env)
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def main() -> None:
-    """Launch the SortSense desktop application."""
     if len(sys.argv) > 1:
         if sys.argv[1] in ("--version", "-v"):
             from app import __version__
@@ -147,8 +129,8 @@ def main() -> None:
         elif sys.argv[1] == "--smoke-test":
             sys.exit(run_smoke_test())
 
-    from app.gui import run
-    run()
+    from app.desktop import run
+    sys.exit(run())
 
 
 if __name__ == "__main__":

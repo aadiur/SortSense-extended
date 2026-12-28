@@ -1,0 +1,66 @@
+# folder(s) it may go to | file name | slide text, one ~ per line
+Education|2. ARM architecture_part 1-updated.pptx|ARM Architecture~LEGv8 instruction set overview~Registers X0 to X30, 64 bit wide~Arithmetic instructions: ADD, SUB, ADDI, SUBI~Data transfer: LDUR and STUR move data between registers and memory~Logical shift: LSL and LSR~Memory address = base register + offset~Conditional branch CBZ, CBNZ
+Education|LDUR (1).pptx|LDUR and STUR~LDUR X9, [X22, #64]~Load register from memory address~STUR X9, [X22, #96]~Store register to memory address
+Education|LSL (1).pptx|LSL~LSL X11, X19, #4~Shift left by 4 bits~X19 = 9, result is 144
+Education|CBZ.pptx|CBZ X9, Exit~If register is zero go to label~B Loop~Exit:
+Education|DP2.pptx|Single cycle datapath~ALU control~Register file read ports~Control signals: RegWrite, MemRead, MemtoReg
+Education|HZ.pptx|Hazards~Data hazard, control hazard, structural hazard~Forwarding and stalls~IF ID EX MEM WB
+Education|FP.pptx|IEEE 754~Sign, exponent, mantissa~Bias 127~Convert 12.375 to single precision
+Education|BA.pptx|Booth's Algorithm~Multiplicand and multiplier~Arithmetic right shift~Example: 7 x -3
+Education|AVL.pptx|AVL~Balance factor~LL, RR, LR, RL rotation~Insert 30, 20, 10
+Education|3NF.pptx|3NF~No transitive dependency~Candidate key {A}~Decompose R(A,B,C)
+Education|SN.pptx|Subnetting~192.168.1.0/26~Hosts per subnet 62~Network ID and broadcast
+Education|SEM.pptx|Producer consumer~wait(empty) wait(mutex)~signal(full)~Critical section
+Education|FS1.pptx|Fourier series~a0, an, bn~Even and odd functions~Half range expansion
+Education|CRT.pptx|CRT~x = 2 mod 3, x = 3 mod 5~Modular inverse~Find x mod 15
+Education|RSA.pptx|RSA~Choose primes p and q~n = pq, phi(n)~Public key e, private key d~Encrypt and decrypt
+Education|ZT.pptx|Z transform~Region of convergence~Poles and zeros~Inverse by partial fractions
+Education|BJT.pptx|BJT~Common emitter configuration~Base, collector, emitter current~Cut off, active, saturation
+Education|TR.pptx|Truss analysis~Method of joints~Method of sections~Zero force members
+Education|CC.pptx|Carnot cycle~Isothermal and adiabatic processes~Efficiency = 1 - T2/T1~P-V diagram
+Education|CNN.pptx|CNN~Convolution, stride, padding~Max pooling~Fully connected layer~ReLU
+Education|BT.pptx|Bayes theorem~P(A|B) = P(B|A)P(A)/P(B)~Prior and posterior~Two urns contain red and black balls
+Education|UART.pptx|UART~Baud rate, start bit, stop bit~SPI and I2C comparison~Serial communication
+Education|JSP.pptx|JSP~Servlet life cycle: init, service, destroy~Request and response objects
+Education|swot.pptx|SWOT~Strengths, weaknesses~Opportunities, threats~Porter five forces~Class activity
+Education|MT.pptx|Mitosis~Prophase, metaphase, anaphase, telophase~Spindle fibres
+Education|SN.pptx|SN1 vs SN2~Carbocation intermediate~Backside attack~Nucleophile strength
+Education|PL.pptx|Pumping lemma~Regular language~w = xyz, |xy| <= n~Prove a^n b^n is not regular
+Education|LDA.pptx|LDA~Dirichlet prior~Topics as distributions over words~Gibbs sampling
+Education|MOSFET.pptx|MOSFET~Threshold voltage~Drain, gate, source~Triode and saturation region
+Education|Taylor.pptx|Taylor~f(x) = f(a) + f'(a)(x-a) + ...~Remainder term~Expand sin x about 0
+Personal|bd.pptx|Happy Birthday Amma~50 wonderful years~With love from all of us~Photos through the years
+Personal|ac.docx|My new address~Flat 4B, Lake View~Call me when you reach~Second gate, ring the bell
+Work,Presentations|KO.pptx|Project kickoff~Client: Kovai Steels~Scope and timeline~Team and responsibilities~Next steps
+Travel|goa.pptx|Goa trip plan~Day 1 beach and fort~Hotel booking~Flight at 6 am
+Finance|T5.docx|Tax Invoice~GSTIN 33AAAC~Amount payable 4,220
+Education|ADDI.pptx|ADDI X9, X9, #1~Immediate operands~No SUBI needed for negative constants?~Design principle 3: make the common case fast
+Education|Stack Frame.pptx|Stack frame~SP, FP, LR~Callee saved X19 to X28~BL and BR
+Education|ED.pptx|Endianness~Big endian and little endian~Doubleword 0x12345678~Byte order in memory
+Education|TLB.pptx|TLB~Virtual page number~Physical frame~Miss handled by OS
+Education|TRIE.pptx|Trie~Insert: cat, car, dog~Search prefix~End of word flag
+Education|Topological sort.pptx|Topological sort~In-degree zero vertices~DAG only~Kahn's method
+Education|TX.pptx|ACID~Atomicity, consistency, isolation, durability~Commit and rollback
+Education|DJ.pptx|Dijkstra~Source vertex A~Relax edges~Distance table
+Education|RAID.pptx|RAID levels~Striping, mirroring, parity~RAID 0, 1, 5
+Education|CRC.pptx|CRC~Generator polynomial x^3 + 1~Append zeros~Remainder is the check
+Education|HC.pptx|Hamming code~Parity bits at powers of two~Detect and correct single bit
+Education|GAN.pptx|GAN~Generator and discriminator~Minimax loss~Mode collapse
+Education|EV.pptx|Eigenvalues~det(A - kI) = 0~Diagonalisation
+Education|LM.pptx|Lagrange~Maximise f(x,y) subject to g(x,y) = c~Solve for lambda
+Education|VM.pptx|Venturimeter~Throat and inlet~Coefficient of discharge
+Education|ST.pptx|Slump test~Workability~Cone, tamping rod~M25 mix
+Education|OS1.pptx|Osmosis~Hypotonic and hypertonic~Semi permeable membrane
+Education|VS.pptx|VSEPR~Lone pair and bond pair repulsion~Tetrahedral, trigonal planar
+Education|BCG.pptx|BCG matrix~Stars, cash cows, dogs, question marks~Market share and growth
+Education|KM4.pptx|K map 4 variables~Group of 8, 4, 2~Don't care
+Education|CL.pptx|Clipper and clamper~Diode in series~Output waveform
+Education|Phrasal verbs.pptx|Phrasal verbs~give up, look after, run into~Fill in the blanks
+Education|MG.pptx|Mughal Empire~Babur 1526, Akbar, Aurangzeb~Administration and architecture
+Education|Pythagoras.pptx|Pythagoras~a^2 + b^2 = c^2~Find the hypotenuse
+Work|SQ.pptx|Q3 Sales Review~Revenue by region~Top customers~Targets for Q4
+Work|ONB.pptx|Welcome to the company~HR policies~Leave and benefits~Your manager
+Personal|WD.pptx|Our wedding~How we met~The proposal~Save the date
+Personal|HP.docx|Things to fix in the house~Leaking tap~Paint the gate~Garden lights
+Medical|DB.pptx|Living with diabetes~Check sugar daily~Insulin and diet~See your doctor
+Travel|KR.pptx|Kerala in five days~Munnar, Alleppey houseboat~Hotels and cabs~Budget

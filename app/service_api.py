@@ -1,14 +1,19 @@
 """
 REST endpoints over SortSenseEngine: everything a frontend needs.
 
-    GET    /status                     running state, counters, folders
+    GET    /status                     running state, counters, folders; `revision` changes when anything did
+    GET    /overview                   the last seven days, for a dashboard
+    GET    /folders                    folders worth offering for a file
+    POST   /preview                    what would happen to the files not looked at yet; moves nothing
     POST   /watch/start | /watch/stop
     POST   /organize-existing          file what is already in the watched folders
     GET    /settings                   PATCH to change; saved for the next launch
     GET    /rules                      POST {"instruction": "..."}; PATCH and DELETE /rules/{id}
+    PUT    /rules/order                {"ids": [...]}, most important first
+    POST   /rules/{id}/restore         bring back a rule deleted since launch
     GET    /review                     files waiting for a decision
     POST   /review/{id}/approve        optional {"name": ..., "destination": ...}
-    POST   /review/{id}/reject
+    POST   /review/{id}/reject | /review/{id}/reopen
     GET    /history                    POST /history/{id}/undo
 
 These endpoints move files, so they are for this computer only: requests naming another host
@@ -28,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.config import ENV_NAMES, settings
 from app.engine import SortSenseEngine
+from app.overview import folder_choices, folder_label, summarize
 from app.proposals import APPROVED, EXECUTED, FAILED, PENDING, Proposal
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -76,6 +82,7 @@ Engine = Depends(get_engine)
 
 class SettingsChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    theme: str | None = Field(default=None, pattern="^(light|dark|system)$")
     enable_ai: bool | None = None
     auto_organize: bool | None = None
     ocr: bool | None = None
@@ -88,6 +95,10 @@ class SettingsChange(BaseModel):
 
 class NewRule(BaseModel):
     instruction: str = Field(min_length=1, max_length=2000)
+
+
+class RuleOrder(BaseModel):
+    ids: list[str]
 
 
 class RuleChange(BaseModel):
@@ -104,6 +115,7 @@ def _proposal(p: Proposal) -> dict:
         "id": p.id, "status": p.status, "original_name": p.original_name, "source": str(p.source_path),
         "proposed_name": p.proposed_name, "category": p.category,
         "destination": str(p.destination_dir) if p.destination_dir else None,
+        "folder": folder_label(p.destination_dir) if p.destination_dir else None,
         "confidence": round(p.confidence, 3), "engine": p.engine, "rule": p.rule.rule_name if p.rule else None,
         "evidence": p.evidence, "warnings": p.warnings, "error": p.error,
         "moved_to": str(p.executed_path) if p.executed_path else None, "operation_id": p.operation_id,
@@ -112,7 +124,7 @@ def _proposal(p: Proposal) -> dict:
 
 def _settings() -> dict:
     return {
-        "enable_ai": settings.enable_ai, "auto_organize": settings.auto_organize, "ocr": settings.ocr,
+        "theme": settings.theme, "enable_ai": settings.enable_ai, "auto_organize": settings.auto_organize, "ocr": settings.ocr,
         "ollama_host": settings.ollama_host, "gemma_model": settings.gemma_model,
         "confidence_threshold": settings.confidence_threshold, "sorted_base_dir": str(settings.sorted_base_dir),
         "watch_dirs": sorted(str(d) for d in settings.watched_dirs),
@@ -123,8 +135,13 @@ def _settings() -> dict:
 @router.get("/status")
 def status(engine: SortSenseEngine = Engine) -> dict:
     counts = engine.proposals.counts()
-    return {"running": engine.running, "waiting_for_review": counts[PENDING] + counts[APPROVED] + counts[FAILED],
-            "moved": counts[EXECUTED], "rules": len(engine.rules.get_all_rules()),
+    records = engine.history.get_history()
+    rules = engine.rules.get_all_rules()
+    revision = hash((len(records), records[0].operation_id if records else "", sum(r.can_undo for r in records),
+                     tuple(counts.items()), engine.running, tuple((r.id, r.enabled, r.priority) for r in rules)))
+    return {"revision": str(revision), "busy": engine.busy,
+            "running": engine.running, "waiting_for_review": counts[PENDING] + counts[APPROVED] + counts[FAILED],
+            "moved": counts[EXECUTED], "rules": len(rules),
             "sorted_base_dir": str(engine.base_dir), "watch_dirs": sorted(str(d) for d in engine.watch_dirs)}
 
 
@@ -141,8 +158,33 @@ def stop(engine: SortSenseEngine = Engine) -> dict:
 
 
 @router.post("/organize-existing", status_code=202)
-def organize_existing(engine: SortSenseEngine = Engine) -> dict:
-    return {"queued": engine.organize_existing()}
+def organize_existing(only_untouched: bool = False, engine: SortSenseEngine = Engine) -> dict:
+    return {"queued": engine.organize_existing(only_untouched)}
+
+
+@router.get("/overview")
+def overview(engine: SortSenseEngine = Engine) -> dict:
+    return {**summarize(engine.history.get_history()), "untouched": len(engine.untouched_files())}
+
+
+@router.get("/folders")
+def folders(engine: SortSenseEngine = Engine) -> list[dict]:
+    return folder_choices(engine)
+
+
+@router.post("/preview")
+def preview(engine: SortSenseEngine = Engine) -> dict:
+    found = engine.preview()
+    return {"files": [{**_proposal(p), "needs_review": p.needs_review or not engine.auto_organize} for p in found],
+            "untouched": len(engine.untouched_files())}
+
+
+@router.get("/ai")
+def ai_state() -> dict:
+    """Whether the optional local AI can be used. May take a moment: it asks Ollama."""
+    from app.analyzer import OllamaServiceManager
+    state, _ = OllamaServiceManager.engine_state()
+    return {"state": state}
 
 
 @router.get("/settings")
@@ -157,9 +199,14 @@ async def change_settings(change: SettingsChange, engine: SortSenseEngine = Engi
         if value is None and name != "watch_dirs":
             raise HTTPException(422, f"{name} must not be null")
 
+    for folder in set(values.get("watch_dirs") or []) - {str(d) for d in settings.watched_dirs}:
+        if not Path(folder).expanduser().is_dir():
+            raise HTTPException(422, f"There is no folder {folder}")
+
     def apply() -> None:
         settings.save(**values)
-        engine.apply_settings()
+        if set(values) - {"theme"}:  # looks need no new watcher
+            engine.apply_settings()
 
     try:
         await run_in_threadpool(apply)
@@ -184,6 +231,25 @@ def add_rule(new: NewRule, engine: SortSenseEngine = Engine) -> dict:
     rule, question = engine.add_instruction(new.instruction)
     if rule is None:
         raise HTTPException(422, question)
+    return rule.model_dump(mode="json")
+
+
+@router.put("/rules/order")
+def order_rules(order: RuleOrder, engine: SortSenseEngine = Engine) -> list[dict]:
+    try:
+        engine.rules.set_order(order.ids)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    engine.recheck()
+    return rules(engine)
+
+
+@router.post("/rules/{rule_id}/restore")
+def restore_rule(rule_id: str, engine: SortSenseEngine = Engine) -> dict:
+    rule = engine.rules.restore_rule(rule_id)
+    if rule is None:
+        raise HTTPException(404, "This rule can no longer be restored.")
+    engine.recheck()
     return rule.model_dump(mode="json")
 
 
@@ -241,9 +307,22 @@ def reject(proposal_id: int, engine: SortSenseEngine = Engine) -> dict:
     return _proposal(proposal)
 
 
+@router.post("/review/{proposal_id}/reopen")
+def reopen(proposal_id: int, engine: SortSenseEngine = Engine) -> dict:
+    try:
+        proposal = engine.proposals.reopen(proposal_id)
+    except KeyError as exc:
+        raise HTTPException(404, "No such file in the review queue.") from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    engine.save_queue()
+    return _proposal(proposal)
+
+
 @router.get("/history")
 def history(limit: int = 50, engine: SortSenseEngine = Engine) -> list[dict]:
-    return [r.model_dump(mode="json") for r in engine.history.get_records(limit=max(1, min(limit, 500)))]
+    return [{**r.model_dump(mode="json"), "folder": folder_label(Path(r.destination_path).parent)}
+            for r in engine.history.get_records(limit=max(1, min(limit, 5000)))]
 
 
 @router.post("/history/{operation_id}/undo")

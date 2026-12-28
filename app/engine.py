@@ -29,8 +29,11 @@ from app.intent.models import AcademicYearConfig, OrganizationRule
 from app.intent.planner import OrganizationPlanner
 from app.intent.rule_manager import RuleManager
 from app.intent.rule_matcher import RuleMatcher
+from app.courses import INSTALLER_EXTS, OTHER_EXTS
+from app.ingestion import ingest_file
+from app.memory import FiledMemory, key_words
 from app.pipeline import IMAGE_EXTS, SUPPORTED_EXTS, process_file
-from app.proposals import APPROVED, FAILED, PENDING, Proposal, ProposalManager, RuleOutcome
+from app.proposals import APPROVED, FAILED, PENDING, WEAK, Proposal, ProposalManager, RuleOutcome
 from app.storage import read_json_object, write_json
 from app.watcher import start_watcher
 
@@ -40,6 +43,17 @@ if TYPE_CHECKING:
     from app.events import FileEvent
 
 logger = logging.getLogger(__name__)
+
+LATER = object()  # "ask me again when the others are done"
+TRY_AGAIN = (15, 60, 5 * 60, *[15 * 60] * 12)  # seconds; a file open in another program is free again some time
+
+
+def _version(path: Path) -> tuple[int, int] | None:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_size, stat.st_mtime_ns
 
 
 class SortSenseEngine:
@@ -84,7 +98,8 @@ class SortSenseEngine:
         self.rules = rule_manager or RuleManager()
         self.history = history_manager or HistoryManager()
         self.executor = SafeFileExecutor(self.history)
-        self.proposals = ProposalManager(self.executor, base_dir=self.base_dir)
+        self.memory = FiledMemory(self._state_file.with_name("memory.json") if self._state_file else None)
+        self.proposals = ProposalManager(self.executor, base_dir=self.base_dir, memory=self.memory)
         self.parser = InstructionParser(self.academic_config)
         self.matcher = RuleMatcher(self.academic_config)
         self.folders = self._new_folder_index()
@@ -100,6 +115,10 @@ class SortSenseEngine:
         self._queued_at: dict[Path, float] = {}
         self._state_lock = threading.Lock()
         self._restored: dict[Path, tuple[int, int]] = {}  # files put back by undo -> (size, mtime)
+        self._looked_at: dict[Path, tuple[int, int]] = {}  # files handled since launch -> (size, mtime)
+        self._fresh_installers: set[Path] = set()  # programs that arrived just now
+        self._unclear: set[Path] = set()  # decided last, when the clearer files of the same batch are in place
+        self._failures: dict[Path, int] = {}  # files another program holds on to -> how often a move failed
 
     # -- lifecycle -------------------------------------------------------------
     @property
@@ -116,6 +135,10 @@ class SortSenseEngine:
         self.folders.set_exclude(self.watch_dirs)  # may have changed in settings
         if self._observer is None:
             self._observer = start_watcher(on_event=self._handle_event, watch_dirs=self.watch_dirs)
+            if self._state_file is not None and self.memory.empty:
+                self.memory.empty = False
+                threading.Thread(target=self._learn_from_history, args=(self._stopping,), daemon=True,
+                                 name="sortsense-learn").start()
             self._catch_up()
             self.save_queue()
 
@@ -131,6 +154,8 @@ class SortSenseEngine:
             pool, self._pool = self._pool, None
             self._active.clear()
             self._queued_at.clear()
+            self._unclear.clear()
+        self.memory.save()
         if pool is not None:
             pool.shutdown(wait=False, cancel_futures=True)
 
@@ -163,7 +188,7 @@ class SortSenseEngine:
             with self._lock:
                 # Anything still queued counts as not seen yet, in case we never get to it
                 seen_until = min([time.time(), *self._queued_at.values()])
-                waiting += [str(p) for p in self._active]
+                waiting += [str(p) for p in (*self._active, *self._fresh_installers)]
             try:
                 write_json(self._state_file, {"seen_until": seen_until, "waiting": list(dict.fromkeys(waiting))})
             except OSError as exc:
@@ -199,6 +224,9 @@ class SortSenseEngine:
     # -- processing --------------------------------------------------------------
     def _handle_event(self, event: "FileEvent") -> None:
         self._notify(self.on_event, event)
+        if event.path.suffix.lower() in INSTALLER_EXTS:
+            with self._lock:
+                self._fresh_installers.add(event.path)
         self.submit(event.path)
 
     def submit(self, path: str | Path) -> None:
@@ -214,34 +242,51 @@ class SortSenseEngine:
                 self._pool = ThreadPoolExecutor(self._workers, thread_name_prefix="sortsense")
             self._pool.submit(self._work, path)
 
-    def _work(self, path: Path) -> None:
+    def _work(self, path: Path, again: bool = False) -> None:
         stopping = self._stopping
         while True:
             try:
-                self.process(path)
+                if self.process(path, later=not again, last=again) is LATER:
+                    with self._lock:
+                        if self._pool is not None and not stopping.is_set():
+                            self._pool.submit(self._work, path, True)  # behind everything that is queued
+                    return
             except Exception as exc:  # one bad file must never stop the service
                 logger.exception("Processing failed for %s", path)
                 self._notify(self.on_skipped, path, f"unexpected error: {exc}")
             with self._lock:
-                again = self._active.get(path, False)
+                if (version := _version(path)) and not stopping.is_set() and path not in self._fresh_installers:
+                    self._looked_at[path] = version
+                changed = self._active.get(path, False)
                 if stopping.is_set():
                     return  # stop() has cleared the queue, and a new run may be using it
-                if not again or not path.exists():
+                if not changed or not path.exists():
                     self._active.pop(path, None)
                     self._queued_at.pop(path, None)
                     break
                 self._active[path] = False
+            quiet = not self._active
+        if quiet:
+            self.memory.save()
         self.save_queue()
 
-    def process(self, path: str | Path, wait: bool = True) -> Proposal | None:
+    def process(self, path: str | Path, wait: bool = True, later: bool = False,
+                last: bool = False) -> Proposal | None:
         """
         Handle one file now: move it when the outcome is certain, otherwise leave it
-        in ``self.proposals`` for review. Returns None when the file is ignored.
+        in ``self.proposals`` for review. Returns None when the file is ignored. With ``later``
+        an unclear file is not decided yet (LATER) while others are being handled; with ``last`` it is
+        decided when those are done.
         """
         path = Path(path)
         stopping = self._stopping
         proposal = process_file(path, base_dir=self.base_dir, rule_hook=self._apply_rules, wait=wait,
-                                folder_index=self.folders, should_stop=stopping.is_set)
+                                folder_index=self.folders, should_stop=stopping.is_set, memory=self.memory)
+        if later and proposal is not None and proposal.weak and self._others():
+            return LATER
+        if last and proposal is not None and proposal.weak and self._wait_for_the_others(path, stopping):
+            proposal = process_file(path, base_dir=self.base_dir, rule_hook=self._apply_rules, wait=False,
+                                    folder_index=self.folders, should_stop=stopping.is_set, memory=self.memory)
         if stopping.is_set():
             return None
         if proposal is None:
@@ -250,12 +295,75 @@ class SortSenseEngine:
         if self._was_restored(path):
             self._notify(self.on_skipped, path, "left alone because you undid its move")
             return None
+        with self._lock:
+            fresh = path in self._fresh_installers
+        if fresh and proposal.rule is None:  # about to be opened: it is filed at the next start, or on request
+            self._notify(self.on_skipped, path, "a program that was just downloaded stays until later")
+            return None
         self.proposals.add(proposal)
         if self.auto_organize and not proposal.needs_review and proposal.destination_dir is not None:
-            self.proposals.approve(proposal.id)
+            self.proposals.approve(proposal.id, by_user=False)
             self.proposals.execute_approved([proposal.id])
+            self._try_again_later(path, proposal)
         self._notify(self.on_result, proposal)
         return proposal
+
+    def _learn_from_history(self, stopping: threading.Event, limit: int = 120) -> None:
+        """Files moved by a version that did not remember their words yet."""
+        for record in reversed(self.history.get_history()[:limit]):
+            path = Path(record.destination_path)
+            if stopping.is_set():
+                return
+            if record.status != "success" or not (record.by_user or (record.confidence or 0) >= WEAK) \
+                    or path.suffix.lower() not in SUPPORTED_EXTS or not path.is_file():
+                continue
+            try:
+                self.memory.learn(path, key_words(ingest_file(path).text))
+            except Exception as exc:  # learning is an extra; it must never get in the way
+                logger.info("Nothing learned from %s: %s", path.name, exc)
+        self.memory.save()
+
+    def _others(self) -> bool:
+        with self._lock:
+            return len(self._active) > 1
+
+    def _wait_for_the_others(self, path: Path, stopping: threading.Event, longest: float = 10.0) -> bool:
+        """
+        True when clearer files were filed meanwhile. At most half of the workers wait, so the others
+        always get on; a file that finds no place is decided at once.
+        """
+        with self._lock:
+            others = [p for p in self._active if p != path and p not in self._unclear]
+            if not others or len(self._unclear) >= max(1, self._workers // 2):
+                return False
+            self._unclear.add(path)
+        until = time.monotonic() + longest
+        try:
+            while time.monotonic() < until and not stopping.wait(0.2):
+                with self._lock:
+                    if all(p in self._unclear for p in self._active):
+                        break
+        finally:
+            with self._lock:
+                self._unclear.discard(path)
+        return True
+
+    def _try_again_later(self, path: Path, proposal: Proposal) -> None:
+        with self._lock:
+            if proposal.status != FAILED or not path.exists():
+                self._failures.pop(path, None)
+                return
+            tries = self._failures[path] = self._failures.get(path, 0) + 1
+        if tries > len(TRY_AGAIN) or self._observer is None:
+            return
+        stopping = self._stopping
+
+        def again() -> None:
+            if not stopping.is_set() and path.exists():
+                self.submit(path)
+        timer = threading.Timer(TRY_AGAIN[tries - 1], again)
+        timer.daemon = True
+        timer.start()
 
     def _apply_rules(self, document: "NormalizedDocument", analysis: "DocumentAnalysis") -> RuleOutcome | None:
         match = self.matcher.match(document, analysis, self.rules.get_all_rules(include_disabled=False))
@@ -295,7 +403,18 @@ class SortSenseEngine:
             ok, message = FolderBrowser.ensure_directory(self.resolver.rule_root(rule.destination.root))
             if not ok:
                 return None, message
-        return self.rules.add_rule(rule), None
+        saved = self.rules.add_rule(rule)
+        self.recheck()
+        return saved, None
+
+    def recheck(self) -> int:
+        """Look again at the files waiting for review, e.g. after a rule changed. Returns how many."""
+        if not self.running:
+            return 0
+        waiting = [p.source_path for p in self.proposals.items(PENDING)]
+        for path in waiting:
+            self.submit(path)
+        return len(waiting)
 
     def undo(self, operation_id: str) -> tuple[bool, str]:
         """Put a file back. The watcher will see it reappear, so remember to leave it alone."""
@@ -322,9 +441,38 @@ class SortSenseEngine:
             return False
         return known == (stat.st_size, stat.st_mtime_ns)
 
-    def organize_existing(self) -> int:
+    @property
+    def busy(self) -> int:
+        """How many files are being handled or are waiting for it."""
+        with self._lock:
+            return len(self._active)
+
+    def untouched_files(self) -> list[Path]:
+        """Files in the watched folders that SortSense has not looked at since it was opened."""
+        with self._lock:
+            seen, active = dict(self._looked_at), set(self._active)
+        return [p for p in self._existing_files() if p not in active and seen.get(p) != _version(p)]
+
+    def preview(self, limit: int = 40) -> list[Proposal]:
+        """What would happen to the untouched files. Moves nothing and queues nothing."""
+        def look(path: Path) -> Proposal | None:
+            try:
+                return process_file(path, base_dir=self.base_dir, rule_hook=self._apply_rules, wait=False,
+                                    folder_index=self.folders, memory=self.memory)
+            except Exception:  # one bad file must not hide the others
+                logger.exception("Preview failed for %s", path)
+                return None
+
+        with ThreadPoolExecutor(min(4, self._workers), thread_name_prefix="sortsense-preview") as pool:
+            return [p for p in pool.map(look, self.untouched_files()[:limit]) if p is not None]
+
+    def organize_existing(self, only_untouched: bool = False) -> int:
         """Queue supported files already sitting in the watched folders. Returns how many."""
-        files = self._existing_files()
+        if self._stopping.is_set():  # asked for while watching is paused
+            self._stopping = threading.Event()
+        with self._lock:
+            self._fresh_installers.clear()
+        files = self.untouched_files() if only_untouched else self._existing_files()
         for path in files:
             self.submit(path)
         return len(files)
@@ -338,7 +486,7 @@ class SortSenseEngine:
                 entries = sorted(directory.iterdir())
             except OSError:
                 continue
-            found += [p for p in entries if p.suffix.lower() in SUPPORTED_EXTS | IMAGE_EXTS
+            found += [p for p in entries if p.suffix.lower() in SUPPORTED_EXTS | IMAGE_EXTS | OTHER_EXTS
                       and not p.name.startswith((".", "~$")) and str(p) not in undone and p.is_file()]
         return found
 

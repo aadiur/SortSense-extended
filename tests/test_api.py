@@ -251,8 +251,7 @@ class TestMalformedUpload:
 # ---------------------------------------------------------------------------
 
 class TestWorksWithoutAI:
-    def test_real_analysis_without_ollama(self, client: TestClient, monkeypatch):
-        monkeypatch.setattr("app.analyzer.OLLAMA_INSTALLED", False)
+    def test_real_analysis_without_ollama(self, client: TestClient):
         text = "Electricity Bill\nBill Month: September 2026\nUnits consumed: 230\nAmount Payable: Rs 1,840\n"
         response = client.post("/analyze", files=[_txt_upload(text, "DOC-WA0012.txt")])
         assert response.status_code == 200

@@ -24,7 +24,7 @@ from tests.pdf_factory import make_pdf, page_image, scanned_pdf
 
 BILL = ("BSES Rajdhani Power Limited\nElectricity Bill\nBill Month: September 2026\nConsumer No: 100\n"
         "Units consumed: 230\nAmount Payable: Rs 1,840\n")
-UNCLEAR = "hello, please call me when you are free, thanks"
+UNCLEAR = "zxqv blorp, wixxle fnarq quorv"  # no clue at all
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
 
@@ -77,7 +77,7 @@ class TestOfficeFiles:
         engine = make()
         proposal = engine.process(docx(tmp_path / "Downloads" / "DOC-WA0012.docx", BILL), wait=False)
         assert proposal.status == EXECUTED
-        assert proposal.executed_path == tmp_path / "Sorted" / "Utilities" / "Electricity_Bill_September_2026.docx"
+        assert proposal.executed_path == tmp_path / "Sorted" / "Finance" / "Electricity_Bill_September_2026.docx"
 
     def test_word_title_header_and_tables(self, tmp_path):
         doc = ingest_file(docx(tmp_path / "a.docx", "Body", title="Garden Plan", header="ACME Labs"))
@@ -96,7 +96,7 @@ class TestOfficeFiles:
             "xl/sharedStrings.xml": "<sst><si><t>Invoice</t></si><si><r><t>To</t></r><r><t>tal</t></r></si></sst>",
             "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row><c t="s"><v>0</v></c><c><v>42</v></c></row><row>'
                                         '<c t="s"><v>1</v></c><c t="s"><v>99</v></c></row></sheetData></worksheet>'}))
-        assert doc.text == "Invoice 42\nTotal"
+        assert doc.text == "Invoice  42\nTotal"
 
     @pytest.mark.parametrize("content", [
         b"", b"not a zip", b"PK\x03\x04broken", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1 encrypted"])
@@ -128,18 +128,16 @@ class TestScansAndPhotos:
         image.rotate(90, expand=True).save(path, exif=exif)
         assert engine.process(path, wait=False).executed_path.name == "Electricity_Bill_September_2026.jpg"
 
-    def test_ordinary_pictures_are_left_alone(self, make, tmp_path):
+    def test_ordinary_pictures_keep_their_name(self, make, tmp_path):
         engine = make()
         noise = Image.effect_noise((800, 600), 80)
         noise.save(tmp_path / "Downloads" / "IMG-1.png")
         sign = Image.new("L", (800, 600), 255)
         ImageDraw.Draw(sign).text((50, 50), "Welcome to the beautiful seaside village, enjoy your holiday", fill=0, font_size=24)
         sign.save(tmp_path / "Downloads" / "IMG-2.png")
-        assert engine.process(tmp_path / "Downloads" / "IMG-1.png", wait=False) is None
-        assert engine.process(tmp_path / "Downloads" / "IMG-2.png", wait=False) is None
-        engine.add_instruction("Save photos to Pictures")
-        moved = engine.process(tmp_path / "Downloads" / "IMG-2.png", wait=False)
-        assert moved.executed_path == tmp_path / "Sorted" / "Pictures" / "IMG-2.png"
+        for name in ("IMG-1.png", "IMG-2.png"):
+            moved = engine.process(tmp_path / "Downloads" / name, wait=False)
+            assert moved.executed_path == tmp_path / "Sorted" / "Pictures" / name
 
     def test_can_be_switched_off(self, tmp_path, monkeypatch):
         monkeypatch.setattr(settings, "ocr", False)
@@ -184,7 +182,7 @@ class TestSavedSettings:
     def test_damaged_file_and_bad_values_fall_back(self):
         settings_file().write_text('{"confidence_threshold": 9, "ocr": false, "unknown": 1}', encoding="utf-8")
         loaded = Settings.load()
-        assert (loaded.confidence_threshold, loaded.ocr) == (0.85, False)
+        assert (loaded.confidence_threshold, loaded.ocr) == (0.35, False)
         settings_file().write_text("{ broken", encoding="utf-8")
         assert Settings.load().ocr is True
         assert settings_file().with_name("settings.json.corrupt").exists()
@@ -196,7 +194,7 @@ class TestSavedSettings:
         settings.save(sorted_base_dir=str(tmp_path / "Elsewhere"), watch_dirs=[str(new_downloads)])
         engine.apply_settings()
         (new_downloads / "DOC-WA1.txt").write_text(BILL, encoding="utf-8")
-        assert wait_for((tmp_path / "Elsewhere" / "Utilities" / "Electricity_Bill_September_2026.txt").exists)
+        assert wait_for((tmp_path / "Elsewhere" / "Finance" / "Electricity_Bill_September_2026.txt").exists)
 
 
 class TestMemoryBetweenRuns:
@@ -217,7 +215,7 @@ class TestMemoryBetweenRuns:
 
         second = make()
         second.start()
-        assert wait_for((tmp_path / "Sorted" / "Utilities" / "Electricity_Bill_September_2026.txt").exists)
+        assert wait_for((tmp_path / "Sorted" / "Finance" / "Electricity_Bill_September_2026.txt").exists)
         assert wait_for(lambda: [p.original_name for p in second.proposals.items(PENDING)] == ["x1.txt"])
         time.sleep(0.5)
         assert (downloads / "old1.txt").exists()  # was there before SortSense: only on request

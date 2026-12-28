@@ -1,0 +1,219 @@
+# folder(s) it may go to | file name | text, one ~ per line. All people and numbers are made up.
+Finance|TNEB_8829102.pdf|TAMIL NADU GENERATION AND DISTRIBUTION CORPORATION LTD~Electricity Consumption Bill~Service No: 04-221-88291~Bill date: 12/11/2026   Due date: 27/11/2026~Units consumed: 214   Energy charges Rs. 862.00   Fixed charges Rs. 50~Net amount payable Rs. 912.00
+Finance|invoice (3).pdf|Tax Invoice/Bill of Supply/Cash Memo~(Original for Recipient)~Sold By: Appario Retail Private Ltd~amazon.in~Order Number: 402-8829101-22910  Order Date: 03.10.2026~Invoice Number: MAA4-229102~boAt Airdopes 141 Bluetooth  Qty 1  Rs. 1,099.00~CGST 9% SGST 9%~TOTAL: Rs. 1,099.00
+Finance|OD43322918810.pdf|Tax Invoice~Flipkart Internet Private Limited~Order ID: OD433229188100~Invoice Date: 21-09-2026~HP Wireless Mouse 200  Gross Amount 649.00 Discount -100.00~Grand Total Rs 549.00
+Finance|XXXX8821_01112026_30112026.pdf|HDFC BANK~Statement of account~Account Number: XXXXXX8821   Account Branch: Coimbatore~Statement From: 01/11/2026 To: 30/11/2026~Date Narration Chq./Ref.No. Withdrawal Amt. Deposit Amt. Closing Balance~02/11/26 UPI-SWIGGY-swiggy@ybl 340.00 12,220.10~05/11/26 NEFT CR SALARY 45,000.00 57,220.10~Opening Balance 12,560.10
+Finance|cc_stmt_oct.pdf|ICICI Bank Credit Card Statement~Statement Date October 18, 2026~Payment Due Date November 5, 2026~Total Amount due Rs 8,221.40   Minimum Amount due Rs 420.00~Credit Limit 1,50,000  Available Credit 1,41,778
+Finance|GPay_receipt.pdf|Google Pay~Payment successful~Rs 2,400 paid to Sri Lakshmi Stores~UPI transaction ID 629918820019~To: srilakshmi@okaxis  From: Rahul K (HDFC Bank)~14 Nov 2026, 7:22 pm
+Finance|document(12).pdf|Zoho Corporation Private Limited~Payslip for the month of October 2026~Employee Name: Karthik R   Employee ID: 88213~Basic 32,000  HRA 12,800  Special Allowance 8,000~Provident Fund 3,840  Professional Tax 208~Net Pay Rs. 48,752
+Finance|AAACZ1234_2025-26.pdf|FORM NO. 16~[See rule 31(1)(a)]~PART A~Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source on salary~Assessment Year 2026-27~PAN of the Deductor AAACZ1234K   TAN of the Deductor CHEZ01234A
+Finance|ITRV_ack.pdf|INDIAN INCOME TAX RETURN ACKNOWLEDGEMENT~Assessment Year 2026-27~Form Number ITR-1~Filed u/s 139(1) Return filed on or before due date~e-Filing Acknowledgement Number 882910023110726~Total Income 5,40,200  Taxes paid 12,220
+Finance|CAS_nov26.pdf|Consolidated Account Statement~Mutual Fund Units held in Folio No 1882910/22~Parag Parikh Flexi Cap Fund - Direct Growth~NAV on 30-Nov-2026: INR 88.21   Closing Unit Balance: 221.441   Market Value: INR 19,533.32~SIP Purchase
+Finance|0221100032_P.pdf|LIFE INSURANCE CORPORATION OF INDIA~Policy Schedule~Policy Number 822910023  Plan Jeevan Anand~Sum Assured Rs. 5,00,000  Premium Rs. 12,210 yearly~Date of commencement 04/06/2026~Nominee: Lakshmi R
+Finance|sanction letter.pdf|State Bank of India~Education Loan Sanction Letter~Dear Applicant, we are pleased to inform you that your loan of Rs. 6,00,000 has been sanctioned.~Rate of interest 8.85% p.a.   Repayment period 120 months   EMI Rs. 7,540~Date: 14 August 2026
+Finance|jio_8829.pdf|Reliance Jio Infocomm Limited~Prepaid Recharge Receipt~Mobile number 98XXXXXX21~Plan Rs 299, 1.5 GB/day, validity 28 days~Paid on 02 December 2026
+Finance|2210029.pdf|Airtel Xstream Fiber~Your broadband bill~Relationship number 7002210029~Bill period 01 Nov 2026 to 30 Nov 2026~Monthly rental 799.00  Taxes 143.82~Amount payable 942.82  Pay by 15 Dec 2026
+Finance|order_1882291.pdf|Swiggy~Order Summary and Receipt~Order ID: 188229100221~Restaurant: Anjappar Chettinad, RS Puram~1 x Chicken Biryani 280.00~Delivery fee 32.00  GST 14.00~Bill total Rs 326.00~Paid via UPI on 18 November 2026
+Finance|QTN-221.pdf|Sri Murugan Interiors~QUOTATION~Quotation No: 221   Date: 22-10-2026~To: Mr Ravi, Peelamedu~Modular kitchen 10x8 ft  1,40,000~Wardrobe 2 door 38,000~Total 1,78,000  Valid for 15 days
+Work|RahulK_final_FINAL.docx|Rahul Krishnan~rahul.k@example.com | +91 98XXXXXX21 | github.com/rahulk~SUMMARY~Final year computer science student interested in backend systems.~EDUCATION~B.Tech CSE, 2023-2027, CGPA 8.4~SKILLS~Python, Java, SQL, React~PROJECTS~Inventory tracker~EXPERIENCE~Intern, Freshworks
+Work|TCS_doc1.pdf|Tata Consultancy Services~Offer Letter~Dear Priya S,~We are pleased to offer you the position of Assistant System Engineer.~Your annual gross compensation will be Rs. 3,36,000.~Date of joining: 06 July 2026~Please sign and return a copy of this letter as acceptance.
+Work|scan0009.pdf|Freshworks Inc~Internship Completion Certificate~This is to certify that Rahul Krishnan has successfully completed an internship as Software Engineering Intern from 02 May 2026 to 30 June 2026.
+Work|exp_letter.pdf|Infosys Limited~TO WHOMSOEVER IT MAY CONCERN~Experience Letter~This is to certify that Meena V was employed with us from 12 June 2023 to 30 September 2026 as Systems Engineer. We wish them success in future endeavours.~Human Resources
+Work|MOM.docx|Minutes of Meeting~Project: Billing revamp~Date: 11 November 2026~Attendees: Priya, Arun, Meena~Agenda: release plan~Discussion points: the API freeze moves to Friday~Action items: Arun to update the test plan by 14 Nov
+Work|v3 latest.docx|Project Proposal~Smart Parking for Tidel Park~Executive summary~We propose a sensor based parking system for the client.~Scope of work~Deliverables and timeline~Budget estimate Rs 14,00,000~Prepared for Tidel Park Ltd
+Work|doc-20261104.pdf|NON-DISCLOSURE AGREEMENT~This Agreement is entered into on 4 November 2026 between Kite Labs Private Limited ("Disclosing Party") and Arun Kumar ("Receiving Party").~1. Confidential Information~2. Obligations of the Receiving Party~3. Term
+Work|cover.docx|Dear Hiring Manager,~I am writing to apply for the Data Analyst position at Zoho advertised on LinkedIn.~I have two years of experience with SQL and Power BI.~I look forward to discussing my application.~Sincerely, Meena V
+Work|Q4 deck final.pptx|Q4 Marketing Strategy~Target audience and channels~Campaign budget and KPIs~Competitor analysis~Roadmap for next quarter
+Work,Spreadsheets|sales_report_q3.xlsx|Region;Product;Units;Revenue~South;Mixer;220;440000~North;Mixer;180;360000~West;Kettle;90;81000
+Work,Finance,Spreadsheets|budget 2026.xlsx|Month;Income;Rent;Food;Savings~Jan;45000;12000;8000;15000~Feb;45000;12000;7600;16200
+Education|Unit-3 (1).pdf|UNIT III~DATABASE MANAGEMENT SYSTEMS~Lecture Notes~Normalization: first normal form, second normal form, third normal form, BCNF~Functional dependency and lossless decomposition~Transactions and ACID properties
+Education|os_assign2.docx|Operating Systems Assignment 2~Submitted by: Rahul K  Roll No: 23CSE114~1. Explain the difference between paging and segmentation.~2. Implement round robin CPU scheduling in C.
+Education|CN-lab.docx|Computer Networks Laboratory~Experiment 4: Implementation of stop and wait protocol using sockets~Aim: To write a program for client server communication using TCP~Algorithm~Program~Output~Result
+Education|1-s2.0-S0925231226.pdf|Deep Learning for Crop Disease Detection: A Survey~A. Kumar, L. Chen~Abstract~This paper reviews convolutional neural networks for plant disease classification.~Keywords: machine learning, neural network, agriculture~1. Introduction~References [1] LeCun et al.
+Education|2310.06825v1.pdf|Mixture of Sparse Experts for Machine Translation~Abstract~We present a neural network model for translation which uses attention and gradient descent training.~1 Introduction~2 Related work~3 Experiments~References
+Education|admitcard.pdf|NATIONAL TESTING AGENCY~JEE (Main) 2026 Session 2 Admit Card~Application Number 260310882911~Candidate name: Divya M~Centre of Examination: Ion Digital Zone, Coimbatore~Reporting time 8:00 AM  Date of examination 04.04.2026
+Education|HT_23CSE114.pdf|Anna University~HALL TICKET~End Semester Examinations November 2026~Register Number 23CSE114   Name Rahul K~Subject Code  Subject Name  Date  Session~CS3591 Computer Networks 18-11-2026 FN
+Education|result.pdf|Example Institute of Technology~Grade Sheet~Semester IV   Register No XX00TEST000~Course Code Course Title Credits Grade~23CSE211 Design and Analysis of Algorithms 4 A+~SGPA 8.71  CGPA 8.42
+Education|hsc12.pdf|STATE BOARD OF SCHOOL EXAMINATIONS TAMIL NADU~HIGHER SECONDARY COURSE CERTIFICATE - STATEMENT OF MARKS~Name of the candidate DIVYA M~English 182  Mathematics 191  Physics 188  Chemistry 185~Total marks 1121
+Education,Finance|fee_rcpt_882.pdf|PSG College of Technology~Tuition Fee Receipt~Receipt No 88210  Date 02/07/2026~Received from Rahul K, B.E. CSE III year~Semester V tuition fee Rs. 42,500
+Education|R2021_cse.pdf|B.E. COMPUTER SCIENCE AND ENGINEERING~REGULATIONS 2021~CURRICULUM AND SYLLABUS~SEMESTER V~CS3591 Computer Networks L T P C 3 0 2 4~Course objectives~Course outcomes
+Education|TT_new.pdf|Department of CSE~Class Time Table  III Year B Section  Odd Semester 2026-27~Monday  OS  CN  TOC  Lab~Tuesday DBMS OS Library CN~Period 1 8:45 - 9:35
+Education|bonafide.pdf|KUMARAGURU COLLEGE OF TECHNOLOGY~BONAFIDE CERTIFICATE~This is to certify that Ms. Divya M (Reg No 71772217) is a bonafide student of this college studying II year B.Tech IT during the academic year 2026-2027.
+Education|NPTEL26CS22S1.pdf|NPTEL Online Certification~Elite~This certificate is awarded to RAHUL K for successfully completing the course~Programming, Data Structures and Algorithms using Python~with a consolidated score of 78%~Jul-Sep 2026
+Education,Books|Introduction to Algorithms - Cormen 3rd Edition.pdf|Introduction to Algorithms~Third Edition~Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest, Clifford Stein~The MIT Press~Contents~1 The Role of Algorithms in Computing 5~2 Getting Started 16
+Education|phy_ch4.pdf|Chapter 4: Laws of Motion~Physics Class XI~Newton's first law of motion, inertia, momentum~Exercises~4.1 Give the magnitude and direction of the net force acting on a drop of rain
+Education|PracticalRecord.docx|Chemistry Practical Record~Experiment 6: Estimation of hardness of water by EDTA titration~Aim~Apparatus required: burette, pipette, conical flask~Procedure~Result
+Education,Presentations|1CloudIntro.pptx|Introduction to Cloud Computing~Service models: IaaS, PaaS, SaaS~Virtualization~Deployment models~Dr. S. Priya, Department of CSE
+Education|hist.docx|The French Revolution~An essay by Divya M, Class IX B~The French Revolution began in 1789. The storming of the Bastille was a turning point in European history.
+Education,Spreadsheets|attendance_III_B.xlsx|Roll No;Name;Total Classes;Attended;Percentage~23CSE101;Abi;42;40;95~23CSE102;Arun;42;33;78
+Education|DM Tutorial.pdf|Tutorial Sheet 3~Discrete Mathematics~1. Prove by induction that the sum of first n odd numbers is n^2.~2. Find the number of equivalence relations on a set of 4 elements.~3. Draw the Hasse diagram of divisors of 36.
+Medical|22910_R.pdf|Thyrocare Technologies Limited~Name: RAVI S (45Y/M)~Test asked: Complete Blood Count, Lipid Profile~HEMOGLOBIN 14.1 g/dL  Reference range 13-17~TOTAL CHOLESTEROL 212 mg/dL~Sample collected on 02 Nov 2026
+Medical|IMG-RX.pdf|Dr. Anitha Raman MBBS MD~KMCH Clinic, Coimbatore~Patient: Lakshmi R  Age 52~Rx~Tab. Metformin 500 mg 1-0-1 after food x 30 days~Tab. Telmisartan 40 mg 1-0-0~Review after 1 month   Date 19/10/2026
+Medical|DS_88210.pdf|Ganga Hospital~DISCHARGE SUMMARY~Patient Name: Kumar P   IP No 88210~Date of admission 04/09/2026   Date of discharge 08/09/2026~Diagnosis: Fracture left radius~Treatment given: closed reduction and casting
+Medical|certificate.pdf|Ministry of Health & Family Welfare Government of India~Final Certificate for COVID-19 Vaccination~Beneficiary Name Divya M~Vaccine Name COVISHIELD~Date of 2nd dose 12 Sep 2021
+Medical|MR221.pdf|Aarthi Scans & Labs~MRI LUMBAR SPINE~Clinical history: low back pain~Findings: Mild disc bulge at L4-L5. No canal stenosis.~Impression: Early degenerative changes~Radiologist: Dr. K. Suresh
+Travel|6E_BP.pdf|IndiGo~Boarding Pass~KRISHNAN/RAHUL MR~Coimbatore (CJB) To Bengaluru (BLR)~Flight 6E 7122  Date 21 Dec 2026  Seat 14C  Gate 2~Boarding time 17:20  PNR X8JK2L
+Travel|4451822910.pdf|IRCTC~Electronic Reservation Slip (ERS)~PNR 4451822910  Train No./Name 12676 / KOVAI EXPRESS~Class SECOND SITTING (2S)  Quota GENERAL (GN)~Boarding at COIMBATORE JN  To MGR CHENNAI CTL~Passenger details  1 RAHUL K 20 M CNF/D4/31~Date of journey 24-Oct-2026
+Travel|NH2291002.pdf|MakeMyTrip~Hotel Booking Voucher~Booking ID NH229100288~Sterling Ooty Fern Hill~Check-in 25 Dec 2026  Check-out 27 Dec 2026~2 Adults, 1 Room
+Travel|goa plan.docx|Goa Trip Itinerary~Day 1: Arrive at Dabolim airport, check in at hotel in Calangute~Day 2: Fort Aguada, beach~Day 3: Old Goa churches, flight back
+Travel|TN38N.pdf|redBus~eTicket~Ticket no: TPXQ882910~Coimbatore to Chennai  KPN Travels  A/C Sleeper~Journey date 14 Nov 2026  Departure time 22:15~Boarding point: Gandhipuram
+Travel|evisa.pdf|SOCIALIST REPUBLIC OF VIETNAM~ELECTRONIC VISA~Full name: MEENA V~Passport number: Z8829102~Valid from 02/01/2027 to 01/02/2027  Single entry
+Personal|EAadhaar_xxxx.pdf|Government of India~Unique Identification Authority of India~e-Aadhaar~Enrolment No.: 1234/56789/01234~Your Aadhaar No.: XXXX XXXX 8821~Name: Rahul Krishnan  DOB: 12/05/2005
+Personal|EPAN.pdf|INCOME TAX DEPARTMENT  GOVT. OF INDIA~Permanent Account Number Card~e-PAN~Name RAHUL KRISHNAN~Father's Name KRISHNAN S~Date of Birth 12/05/2005
+Personal|pp_scan.pdf|REPUBLIC OF INDIA~PASSPORT~Type P  Country code IND  Passport No. Z8829102~Surname VENKAT  Given Names MEENA~Nationality INDIAN  Place of Birth SALEM~Date of Expiry 11/03/2034
+Personal|DL.pdf|Indian Union Driving Licence~Issued by Government of Tamil Nadu~Licence No TN38 20230022910~Valid Till 11-05-2045~Name: RAHUL K~Class of vehicle MCWG LMV
+Personal|agreement_final.pdf|RENTAL AGREEMENT~This rental agreement is made on 1st June 2026 between Mr. Subramaniam (Owner) and Mr. Arun Kumar (Tenant)~Monthly rent Rs. 14,000  Security deposit Rs. 70,000~Period of 11 months
+Personal|WhatsApp Document 2026-10-20.pdf|Wedding Invitation~Together with their families~Priya & Karthik~request the pleasure of your company at their marriage~on Sunday, 15th November 2026 at 9:00 am~Sri Krishna Mahal, Coimbatore
+Personal|mom recipe.docx|Chicken Biryani Recipe~Ingredients~500 g basmati rice, 750 g chicken, 2 onions, 1 cup curd~Method~Marinate the chicken for one hour. Fry the onions until golden brown. Cook on low flame for 20 minutes.
+Personal|bc_divya.pdf|GOVERNMENT OF TAMIL NADU~Department of Public Health~BIRTH CERTIFICATE~Name: DIVYA M  Sex: Female~Date of Birth: 22.08.2006~Place of Birth: Coimbatore Medical College Hospital
+Personal|DM_2291_EN.pdf|Prestige Iris Mixer Grinder~User Manual~Safety instructions~Before first use, wash the jars with warm water.~Warranty card: 2 years~Troubleshooting
+Personal|WC-221.pdf|Samsung India Electronics~Warranty Card~Product: 43 inch Crystal UHD TV  Serial No 0BF23KTW~Date of purchase 21 October 2026~Warranty period: 1 year comprehensive
+Personal|BMS_WQ22.pdf|BookMyShow~Your ticket is confirmed~Jailer 2 (Tamil) 2D~PVR Brookefields, Screen 3~Sat 22 Nov 2026, 6:45 PM  Seats G11 G12~Booking ID WQ22X91
+Personal|list.txt|Grocery list~milk 2 packets~eggs~tomato 1 kg~onion 2 kg~washing powder
+Personal,Work,Spreadsheets|contacts.csv|Name,Phone,Email~Arun,98000,arun@example.com~Priya,98001,priya@example.com
+Personal|plan.pdf|12 Week Workout Plan~Monday: chest and triceps  bench press 4x10~Tuesday: back and biceps  deadlift 3x8~Diet: 120 g protein every day~Rest day Sunday
+Personal,Books|TheAlchemist.pdf|The Alchemist~Paulo Coelho~HarperCollins~PART ONE~The boy's name was Santiago. Dusk was falling as the boy arrived with his herd at an abandoned church.
+Finance|TWAD_991.pdf|TAMIL NADU WATER SUPPLY AND DRAINAGE BOARD~Water Charges Demand Notice~Connection No 8821/A~Half year: April 2026 - September 2026~Demand Rs 1,440.00~Pay before 15.10.2026
+Finance|indane.pdf|Indane LPG Cylinder Delivery Cash Memo~Consumer No: 7502210099~14.2 kg domestic cylinder~Total Rs 868.50~Delivery date 09/11/2026~Indian Oil Corporation Ltd
+Finance|PT-2026.pdf|Coimbatore City Municipal Corporation~Property Tax Receipt~Assessment No 022/118/00231~Half year 2026-27 I~Amount paid Rs 3,210~Paid on 11-06-2026
+Finance|FD_advice.pdf|Canara Bank~Fixed Deposit Advice~Deposit amount Rs 1,00,000~Period 12 months  Rate of interest 7.10%~Maturity value Rs 1,07,290~Maturity date 03/11/2027
+Finance|receipt_2f8b.pdf|Uber~Thanks for riding, Rahul~November 20, 2026~Total 248.31~Trip fare 210.00  Taxes 11.81~You rode with Senthil  Swift Dzire~Payments  UPI 248.31
+Finance|INV-DEU-229.pdf|Netflix Entertainment Services India LLP~Invoice~Billing period 03/11/2026 - 02/12/2026~Streaming Service  Rs 421.19  GST 18% 75.81~Total Rs 497.00
+Finance|chq.pdf|Indian Bank  RS Puram Branch~CANCELLED~Pay ________ or Bearer~Rupees~A/c No 6621009922   IFSC IDIB000R021
+Finance|Expense.docx|Expense Report~Employee: Arun Kumar  Department: Sales~Trip to Chennai 12-14 Nov 2026~Taxi 850  Hotel 4,200  Meals 1,120~Total reimbursement claimed Rs 6,170~Approved by manager
+Finance|don_22.pdf|Akshaya Patra Foundation~Donation Receipt~Received with thanks from Meena V a sum of Rs 1,500~Eligible for deduction under section 80G~Date 02 Oct 2026
+Finance|PO_7781.pdf|Bharat Fasteners~PURCHASE ORDER~PO Number 7781  Date 18/11/2026~Vendor: Kovai Steels~M8 hex bolt 5000 nos @ 2.40 = 12,000~Terms: 30 days credit
+Finance|GSTR3B_33AA.pdf|Form GSTR-3B~Monthly return~GSTIN 33AAACK2291Q1ZP~Legal name KOVAI STEELS~Year 2026-27  Period October~Outward taxable supplies 8,22,100~Integrated tax 0 Central tax 73,989
+Work|JD.pdf|Job Description~Role: Backend Engineer~Location: Chennai (Hybrid)~Responsibilities: design and build REST services~Requirements: 3+ years experience with Go or Java~How to apply: careers@example.com
+Work|resg.docx|Subject: Resignation from the post of Test Engineer~Dear Mr Prakash,~Please accept this letter as formal notice of my resignation. My last working day will be 31 December 2026.~Thank you for the opportunities.~Regards, Arun
+Work|PA_ak.pdf|Annual Performance Appraisal 2025-26~Employee name Arun Kumar   Designation Test Engineer~Goals and achievement~Manager comments: consistently exceeds expectations~Overall rating 4 / 5
+Work|wsr47.docx|Weekly Status Report~Week 47, 2026~Project: Payments migration~Completed: schema changes, unit tests~In progress: load testing~Risks: vendor API delay
+Work|srs_v2.docx|Software Requirements Specification~for Hospital Queue System~Version 2.0~1. Introduction~1.1 Purpose~2. Overall description~3. Functional requirements
+Work,Personal|LA.docx|Leave Application~To the HR Manager~I request leave from 21 December 2026 to 24 December 2026 for a family function.~Kindly approve.~Yours sincerely, Meena V
+Work|hb2026.pdf|Employee Handbook~Kite Labs Private Limited~Working hours and attendance~Leave policy~Code of conduct~Reimbursements~Effective from January 2026
+Work,Presentations|deck_v7.pptx|Investor Pitch~GreenCart: groceries without plastic~Problem and solution~Market size~Traction~Team~Ask: 2 crore seed round
+Education|JavaU2.pdf|Object Oriented Programming with Java~Unit 2~Classes, objects, constructors, inheritance~Method overriding and polymorphism~Interfaces and packages
+Education|dslab7.docx|Ex. No. 7  Implementation of Binary Search Tree~Date: 14/10/2026~Aim: To write a C program to implement insertion and traversal in a binary search tree~Algorithm~Program~Output~Result: Thus the program was executed successfully
+Education|bio9.pdf|The Fundamental Unit of Life~Biology Class IX~Cell membrane, nucleus, mitochondria, plasma membrane~Osmosis and diffusion~Questions~1. Who discovered cells and how?
+Education|eco.docx|Demand and Supply~Microeconomics notes~Law of demand: as price rises the quantity demanded falls~Elasticity of demand~Market equilibrium
+Education|final_yr.docx|Smart Attendance using Face Recognition~A PROJECT REPORT~Submitted by RAHUL K (23CSE114)~in partial fulfilment for the award of the degree of Bachelor of Engineering~Anna University, April 2026
+Education|SCH_app.pdf|National Scholarship Portal~Application for Post Matric Scholarship 2026-27~Applicant name Divya M~Institute: Kumaraguru College of Technology~Course: B.Tech IT II year~Annual family income 1,80,000
+Education|cir88.pdf|PSG College of Technology~CIRCULAR~No. 88/2026   Date 13.11.2026~Classes will remain suspended on 14.11.2026 on account of heavy rain.~Principal
+Education|CS_key.pdf|GATE 2026 Computer Science and Information Technology~Final Answer Key~Q.No. Session Type Section Key Marks~1 1 MCQ GA B 1~2 1 MCQ GA D 1
+Education|fsheet.pdf|Statistics Formula Sheet~Mean, median, mode, variance~Normal distribution, binomial distribution~Correlation and regression~Hypothesis testing: z test, t test
+Education|thes.pdf|Seismic Response of Layered Soils~A thesis submitted for the degree of Master of Engineering~Department of Civil Engineering~Abstract~This thesis studies ground motion amplification.~Chapter 1 Introduction
+Education|wksht5.docx|English Grammar Worksheet~Tenses~Fill in the blanks with the correct form of the verb.~1. She ____ (go) to school every day.~2. They ____ (play) now.
+Education,Personal|cert_889.pdf|CERTIFICATE OF PARTICIPATION~This is to certify that Divya M of Kumaraguru College of Technology participated in the 24 hour hackathon CodeSprint 2026 held on 9 October 2026.
+Medical|EC_12.pdf|Royal Care Hospital  Department of Cardiology~ECHOCARDIOGRAM REPORT~Name: Subramaniam K  Age 61 M~LVEF 58%   No regional wall motion abnormality~Impression: Normal LV systolic function
+Medical|LK221.pdf|Lenskart~Eye Test Prescription~Name Priya S~RE SPH -1.25 CYL -0.50 AXIS 90~LE SPH -1.00~PD 62~Optometrist: K. Mani
+Medical,Finance|HB_9.pdf|Ganga Hospital~Final Bill~Patient name Kumar P  IP No 88210~Room rent 12,000  Surgeon fee 25,000  Pharmacy 6,120~Net payable Rs 43,120
+Medical|rct1.pdf|Smile Dental Clinic~Treatment Plan~Patient: Meena V~Root canal treatment on tooth 36, crown~Next appointment 12 December 2026  Dr. Nisha BDS
+Medical|AL1.pdf|Neuberg Diagnostics~Laboratory Report~Patient Id 22910  Ref by Dr. Raman~Total IgE 412 IU/mL   Biological Ref. Interval < 100~Specimen: Serum
+Travel|Trip_99281.pdf|Air India~Your booking is confirmed~Booking reference 7YQK2P~DEL Delhi 06:15  to  LHR London 11:10~AI 111  Tue 05 Jan 2027~Economy  1 checked bag 23 kg
+Travel|trv.pdf|State Express Transport Corporation~Passenger Reservation Ticket~Trip code 2230CHECOI~Service start place CHENNAI  end place COIMBATORE~Date of journey 23/12/2026  Seat no 21
+Travel|RC-HM.pdf|Airbnb~Reservation confirmed~Cozy cottage in Munnar~Check-in Fri, Dec 25   Checkout Sun, Dec 27~Guests 4 adults~Confirmation code HMX2219
+Travel,Finance|TI_221.pdf|Tata AIG~Overseas Travel Insurance Policy~Insured person Meena V~Trip: 02 Jan 2027 to 12 Jan 2027  Destination Vietnam~Medical expenses cover USD 50,000
+Personal|epic.pdf|ELECTION COMMISSION OF INDIA~ELECTOR PHOTO IDENTITY CARD~XKZ2291002~Name : Meena V~Husband's Name : Karthik R~Date of Birth / Age 14-03-1998
+Personal|CC1.pdf|Government of Tamil Nadu  Revenue Department~COMMUNITY CERTIFICATE~This is to certify that Selvi Divya M daughter of Mohan of Coimbatore belongs to BC community~Certificate No TN-5202611~Digitally signed by Tahsildar
+Personal|rcbook.pdf|Certificate of Registration~Government of India  Form 23A~Regn. Number TN38CB2291~Chassis No ME4JF50  Engine No JF50E~Owner name RAHUL K~Vehicle class M-Cycle
+Personal|w1.docx|LAST WILL AND TESTAMENT~I, Krishnan S, aged 70 years, residing at Coimbatore, revoke all former wills.~I give my house property to my wife Lakshmi.~Executor: Karthik R~Signed in the presence of witnesses
+Personal|bday.docx|You are invited!~Aarav turns 5~Join us for his birthday party on 6 December 2026 at 5 pm~Venue: Hotel Annapoorna, Coimbatore~RSVP Priya
+Personal|choc.docx|Eggless Chocolate Cake~Ingredients~1.5 cups flour, 1 cup sugar, 3 tbsp cocoa powder, 1 tsp baking soda~Preheat the oven to 180 C. Mix and bake for 35 minutes.
+Personal|todo.txt|Packing list for Ooty~sweaters~socks~charger~medicines~id proof
+Personal|QIG_TL.pdf|TP-Link Archer C6~Quick Installation Guide~1. Connect the power adapter~2. Connect the modem to the WAN port~3. Log in at tplinkwifi.net~LED status
+Personal|jk.pdf|Horoscope of Divya M~Date of birth 22 August 2006  Time 04:12 AM~Rasi: Simha  Nakshatra: Magha  Lagna: Kataka~Dasa balance: Ketu 3 years
+Personal|ly.txt|Lyrics~Verse 1~Under the silver moon we walked~Chorus~Oh stay with me tonight~Verse 2~The river sings your name
+Personal,Finance|cmp.docx|To the Consumer Disputes Redressal Commission, Coimbatore~Complaint regarding defective refrigerator~I purchased the product on 3 August 2026 and it stopped cooling within ten days.~I request a full refund.
+Books|hp1.pdf|Harry Potter and the Philosopher's Stone~J.K. Rowling~BLOOMSBURY~CHAPTER ONE~The Boy Who Lived~Mr and Mrs Dursley, of number four, Privet Drive, were proud to say that they were perfectly normal
+Books,Personal,Education|ah_jc.pdf|ATOMIC HABITS~An Easy & Proven Way to Build Good Habits & Break Bad Ones~James Clear~AVERY  an imprint of Penguin Random House~Copyright 2018
+Spreadsheets,Education|marks_list.xlsx|Roll No;Name;DBMS;OS;CN;Total~101;Abi;78;81;90;249~102;Arun;66;71;80;217
+Spreadsheets,Work|inventory.xlsx|SKU;Item;Qty;Location~A12;Bolt;400;Rack 2~A13;Nut;900;Rack 3
+Finance|bescom_dl.pdf|Bangalore Electricity Supply Company Limited~Bill for the month Nov-2026~RR Number S3EH22910~Present reading 8821 Previous reading 8611~Fixed charge 220  Energy charge 1,410~Payable 1,702.00
+Finance|CN_0911.pdf|Zerodha Broking Limited~Contract Note cum Tax Invoice~Trade date 09/11/2026~INFY  Buy 10  1,488.20~TCS  Sell 4  3,310.00~Brokerage 40.00  STT 14.20~Net amount receivable 1,204.10
+Finance|kalyan.pdf|Kalyan Jewellers~Gold ring 22K  4.120 g~Making charges 8%~GST 3%~Total Rs 31,220~Bill date 21-10-2026  Bill No CBE/2291
+Finance|chl.pdf|Vidya Mandir School~Bank Challan~Student name Aarav K  Std V-A~Term II fees 18,500  Bus fee 4,000~Total 22,500~Pay at any Indian Bank branch before 10 December 2026
+Finance|txn_002.pdf|Zomato Limited~Restaurant: Junior Kuppanna~Paneer butter masala 1 x 240~Butter naan 3 x 45~Restaurant packaging 15  Platform fee 5~Amount paid 412.00
+Finance|bs_fy26.pdf|Kovai Steels Private Limited~Balance Sheet as at 31 March 2026~Equity and liabilities~Share capital 10,00,000  Reserves 8,21,000~Current liabilities~Assets  Inventories 6,12,000  Trade receivables 4,20,000
+Finance|epf_pb.pdf|EMPLOYEES' PROVIDENT FUND ORGANISATION~Member Passbook~UAN 1002291002  Establishment KITE LABS~Wage month Oct-2026  Employee share 3,840  Employer share 1,174~Closing balance as on 31/03/2026
+Finance|IC_26.pdf|ICICI Bank Limited~Interest Certificate~This is to certify that interest of Rs 8,221 was credited to savings account XXXX8821 during financial year 2025-26
+Work|mm.pdf|INTER OFFICE MEMO~To: All staff  From: Administration~Subject: New parking arrangement from Monday~Employees are requested to display the parking sticker at the main gate.
+Work|ob1.docx|New Hire Onboarding Checklist~Day 1: collect laptop and badge~Day 2: security training, meet the team~Week 1: read the engineering handbook~Manager sign-off
+Work|RN412.txt|Release Notes 4.12~New: export to CSV~Fixed: login failure on slow networks~Known issues: dark theme on tablets~Rollout to customers begins Monday
+Work|bk.docx|Sprint 22 Backlog~As a customer I want to reset my password so that I can log in again~Acceptance criteria~Story points 3~Assigned to Priya
+Work|cp.pdf|Company Profile~Kovai Steels was founded in 1998 and supplies fasteners to automotive customers across India.~Our vision~Our products~Our clients~Contact our sales office
+Work|lor_pk.pdf|To Whom It May Concern~I am pleased to recommend Priya S, who worked in my team at Infosys for three years as a developer.~She is a dependable colleague with strong technical skills.~Arun Prakash, Delivery Manager
+Work|tn_229.pdf|NOTICE INVITING TENDER~Sealed bids are invited from registered contractors for construction of compound wall~Estimated cost Rs 12.4 lakh~Earnest money deposit~Last date for submission of bids 22/12/2026
+Work,Presentations|qbr-x.pptx|Quarterly Business Review~Highlights: revenue up 12%~Customer churn~Hiring plan~Next steps
+Education|TD2.pdf|Heat and Mass Transfer~Module 2: Conduction~Fourier's law, thermal conductivity~Steady state conduction through a composite wall~Example 2.1 A furnace wall is made of brick
+Education|expt5.docx|Experiment No 5~Verification of Kirchhoff's voltage law~Apparatus: resistors, breadboard, multimeter~Theory~Observation table~Conclusion
+Education|la_ps4.pdf|Problem Set 4~Linear Algebra~1. Find the eigenvalues and eigenvectors of the matrix A.~2. Show that similar matrices have the same determinant.
+Education|geo.docx|The Indian Monsoon~Geography project, Class X~Causes of the south west monsoon~Distribution of rainfall~Bibliography
+Education|TRF_88.pdf|IELTS Test Report Form~Academic~Candidate Name MEENA V~Listening 7.5  Reading 8.0  Writing 6.5  Speaking 7.0~Overall band score 7.5
+Education|tnea.pdf|Tamil Nadu Engineering Admissions 2026~Provisional Allotment Order~Name Aarav K  Rank 8821~College allotted: Government College of Technology, Coimbatore~Branch: Mechanical Engineering
+Education|cl.pdf|Constitutional Law~Lecture 6: Fundamental Rights~Article 14 equality before law~Article 21 protection of life and personal liberty~Kesavananda Bharati case
+Education|ac11.pdf|Accountancy Class XI~Chapter 3 Recording of Transactions~Journal entries, ledger posting, trial balance~Exercises: Pass journal entries for the following
+Education|tam.txt|தமிழ் இலக்கணம்~பாடம் 3~வினைச்சொல் என்றால் என்ன?~எடுத்துக்காட்டு தருக~பயிற்சி வினாக்கள்
+Education|wd_w3.pdf|Web Development Bootcamp Week 3~JavaScript functions and arrays~Exercise: build a todo app with React~Homework due Friday
+Education|qc_rev.pdf|A Review of Quantum Error Correction~S. Iyer and P. Das~Abstract. We review stabilizer codes and surface codes.~I. INTRODUCTION~Physical qubits are noisy~REFERENCES
+Education|clgid.pdf|PSG College of Technology~STUDENT IDENTITY CARD~Name RAHUL K~Roll No 23Z114  Programme B.E. CSE~Blood group O+~Valid upto May 2027
+Education|syn.docx|Synopsis~Title: Leaf disease identification using a mobile camera~Guide: Dr. S. Priya~Objective: help farmers find diseases early~Dataset and method~Expected outcome
+Medical|APL_1.pdf|Apollo Pharmacy~Patient: Lakshmi R  Doctor: Dr Anitha~Metformin 500mg 30 tabs 62.10~Telma 40 15 tabs 118.00~Total 180.10
+Medical|usg3.pdf|Obstetric Ultrasound Report~Name: Priya S  28 Y~Single live intrauterine gestation of 20 weeks 3 days~Fetal heart rate 148 bpm~Placenta posterior
+Medical|dt1.pdf|Diet Chart for Diabetes~Dietician: R. Malathi, KMCH Hospital~Avoid sugar and sweetened drinks~Breakfast: 2 idlis with sambar~Check blood glucose every week
+Medical|r_0021.pdf|SARS-CoV-2 RT-PCR Test Report~Sample type nasopharyngeal swab~Result NEGATIVE~ICMR registration no KMCH001
+Medical|px.docx|Physiotherapy exercises for knee pain~Straight leg raise 10 repetitions~Quadriceps sets, hold for 5 seconds~Apply ice after exercise~Consult your doctor if the pain increases
+Medical,Finance|cl_88.pdf|Star Health and Allied Insurance~Claim Settlement Letter~Claim No CIR/2026/229100~Hospital: Ganga Hospital~Amount claimed 43,120  Amount settled 39,800
+Travel|zoom_1.pdf|Zoomcar~Your trip is confirmed~Maruti Swift  TN 37 CX 2291~Pickup 12 Dec 2026 9:00 AM Gandhipuram~Drop 13 Dec 2026 9:00 PM~Security deposit 2,000
+Travel|SJ_ZX.pdf|SpiceJet~E-Ticket Itinerary~PNR ZX82QP~SG 3221 Chennai to Colombo 14 Jan 2027 Departs 10:40 Arrives 12:05~Baggage 20 kg
+Travel|kyo.docx|Three days in Kyoto~Day 1 Fushimi Inari shrine and Gion~Day 2 Arashiyama bamboo grove~Where to stay and eat~Bus pass 700 yen
+Travel|er_22.pdf|Indian Railways~Train: 12671 NILAGIRI EXP  Class: SL~From MAS to MTP  Date 24-12-2026~Coach S5 Berth 33 LB~Status CNF
+Travel|bnp.pdf|Bandipur National Park~Safari Entry Pass~Date of visit 26 December 2026  Slot 6:15 AM~Visitors 4  Vehicle: Bus~Report at the reception 30 minutes early
+Personal|mc.pdf|GOVERNMENT OF KERALA~CERTIFICATE OF MARRIAGE~Name of husband KARTHIK R  Name of wife PRIYA S~Date of marriage 15/11/2026~Local Registrar
+Personal|sd_04.pdf|SALE DEED~This deed of absolute sale is executed on 4 February 2020 between Mr Raman (Vendor) and Mr Krishnan S (Purchaser)~Schedule of property: 5 cents of land at Vadavalli
+Personal|ptt.pdf|Government of Tamil Nadu Revenue Department~Patta / Chitta Extract~District Coimbatore  Taluk Perur~Owner Krishnan S~Survey No 221/3  Extent 0.02.5 hectares
+Personal|gdn.docx|Growing tomatoes on a balcony~Use a deep pot with drainage holes~Water every morning~Add compost every two weeks~Harvest when red
+Personal|ft.docx|Our Family Tree~Grandfather: Subramaniam~Grandmother: Kamala~Father: Krishnan~Mother: Lakshmi~Cousins
+Personal|ltr.docx|Dear Anu,~How are you? We moved into the new house last week and the kids love the garden.~Come and stay with us in summer.~With love, Meena
+Personal|IFB.pdf|IFB Senator Front Load Washing Machine~Operating Instructions~Before using the machine remove the transit bolts~Cleaning the filter~Error codes E1 E2
+Personal|pt.pdf|Pet Vaccination Record~Dog: Bruno  Breed: Labrador~Anti rabies 12/06/2026  Next due 12/06/2027~Paws Veterinary Clinic
+Personal|sp.docx|Speech for the farewell party~Good evening everyone.~Today we say goodbye to our dear friend Ravi who has been part of our lives for ten years.
+Personal|gc.pdf|Hotel California chords~Bm  F#  A  E  G  D  Em  F#~Verse~Strumming pattern D DU UDU
+Personal|frm2.pdf|KYC Form~Name of the applicant~Permanent address~Mobile number~Signature of the applicant~Attach self attested copy of address proof
+Books|ps1.pdf|Ponniyin Selvan~Kalki Krishnamurthy~Part One: Fresh Floods~Translated by C.V. Karthik Narayanan~Macmillan India
+Books,Finance,Personal|rdpd.pdf|Rich Dad Poor Dad~Robert T. Kiyosaki~What the rich teach their kids about money~Plata Publishing~All rights reserved
+Spreadsheets,Personal|guest_list.xlsx|Name;Side;Count;Invited~Arun;Bride;4;Yes~Meena;Groom;2;No
+Spreadsheets,Finance|stock_track.csv|Date,Symbol,Qty,Price~2026-11-02,INFY,10,1488~2026-11-04,TCS,4,3310
+Finance|rr_nov.pdf|RENT RECEIPT~Received a sum of Rs 14,000 from Arun Kumar towards rent for November 2026~House owner: Subramaniam~PAN of landlord ABCPS2210K
+Finance|dh.pdf|Central Depository Services (India) Limited~Holding Statement as on 30-11-2026~BO ID 1208160002291001~ISIN INE009A01021 INFOSYS LTD 10 Free balance~Valuation Rs 14,882
+Finance|MOT_221.pdf|Bajaj Allianz General Insurance~Private Car Package Policy~Vehicle TN38CB2291  IDV 4,10,000~Period of insurance 12/08/2026 to 11/08/2027~Total premium 9,882
+Finance|hb.docx|Household budget for December~Rent 14000~Groceries 7500~Electricity 1200~Savings 10000
+Finance|sp_rc.pdf|Spotify AB~Receipt~Premium Individual  1 month~Subtotal 100.85  IGST 18.15~Total INR 119.00~Order date 11 Nov 2026
+Finance|cbl.pdf|TransUnion CIBIL~Credit Information Report~CIBIL Score 782~Accounts: 3  Overdue: 0~Enquiries in the last 24 months: 1
+Work|okr.docx|OKRs for Q1 2027~Objective: make onboarding painless~Key result 1: activation from 40% to 60%~Key result 2: support tickets per customer down by half~Owner: growth team
+Work|pm_0912.docx|Incident Postmortem: checkout outage~Impact: 42 minutes, 1,120 customers~Timeline~Root cause: expired TLS certificate~Action items and owners
+Work|pr1.docx|FOR IMMEDIATE RELEASE~Kite Labs launches an offline file organizer for students~Coimbatore, 3 December 2026 - Kite Labs today announced its new product.~Media contact: press@example.com
+Work|il.pdf|Interview Call Letter~Dear Meena V,~You have been shortlisted for the post of Data Analyst. Please attend the interview on 12 December 2026 at 10:30 AM.~HR Department, Zoho Corporation
+Work|cs.docx|Customer Feedback Survey Results~120 responses from retail clients~Satisfaction 4.2 of 5~Top requests: faster delivery, better packaging~Recommendations for the sales team
+Education|fm.pdf|Fluid Mechanics~Unit 1 Properties of fluids~Viscosity, surface tension, capillarity~Bernoulli's equation and its applications
+Education|psy.docx|Memory and Forgetting~Introduction to Psychology, week 6~Short term and long term memory~Ebbinghaus forgetting curve~Discussion questions
+Education|cv.pdf|Our Parliament~Social Science Class VIII~How a bill becomes a law~Role of the Lok Sabha and the Rajya Sabha~Exercises
+Education|rv.pdf|Anna University Office of the Controller of Examinations~Application for Revaluation~Register number 71772217~Subject code CS3452 Theory of Computation~Fee paid Rs 400
+Education|ac_cal.pdf|Academic Calendar 2026-27~Commencement of classes 01.07.2026~Internal assessment I 18.08.2026~Last working day 13.11.2026~Vacation
+Education|sp1.docx|Spanish Vocabulary List~hola - hello~gracias - thank you~la casa - the house~Practice: translate the sentences below
+Education|rb.docx|Obstacle Avoiding Robot using Arduino~Components: Arduino Uno, ultrasonic sensor HC-SR04, L298N driver~Circuit diagram~Code~Working principle
+Education|tc.pdf|TRANSFER CERTIFICATE~Vidya Mandir Matriculation Higher Secondary School~Name of the pupil DIVYA M~Class in which last studied XII~Conduct Good
+Medical|cxr.pdf|Digital Radiograph Chest PA View~Name Kumar P 44 M~Lung fields are clear. Cardiothoracic ratio normal.~Impression: No significant abnormality
+Medical|fc.pdf|MEDICAL FITNESS CERTIFICATE~I have examined Mr Rahul K and found him physically fit to join duty.~Dr. S. Mohan MBBS  Reg No 88210~Date 28/06/2026
+Medical|hb1.pdf|Hitech Diagnostic Centre~HbA1c 6.8 %~Fasting plasma glucose 118 mg/dL~Method HPLC~Name: Lakshmi R
+Medical|im.pdf|Immunization Schedule for Children~Birth: BCG, OPV 0, Hepatitis B~6 weeks: DTwP 1, IPV 1, Rotavirus 1~9 months: MR 1~Paediatrician Dr Kavitha
+Travel|ldk.docx|Leh Ladakh bike trip~Day 1 Manali to Jispa 138 km~Day 2 Jispa to Sarchu~Carry fuel, warm clothes and permits~Homestay booked in Nubra
+Travel|frr.pdf|Makruzz Ferry~Passenger ticket~Port Blair to Havelock  Departure 08:00~Seat P-22  Date 04 Jan 2027~Carry photo id
+Travel|vfs.pdf|VFS Global~Schengen Visa Appointment Letter~Applicant Meena V~Appointment 18 December 2026 09:15~Carry passport, photographs and bank statements
+Personal|aff.pdf|AFFIDAVIT~I, Meena V, daughter of Venkat, residing at Salem, do hereby solemnly affirm that my name was changed from Meenakshi to Meena.~Deponent~Notary Public
+Personal|gm.pdf|Cult Fit Membership Card~Member: Rahul K~Valid from 01 Nov 2026 to 31 Oct 2027~Center: RS Puram~Show this card at the front desk
+Personal|bn.txt|Baby names we like~Aarav~Ishaan~Meera~Tara~ask mom about the star
+Personal|dy.docx|12 November~Woke up late today. Walked by the lake with Anu and talked for hours.~I feel lighter than I have in weeks.
+Personal|xm.txt|Christmas gift ideas~Dad: wool socks~Mom: cook book~Anu: silver earrings~wrap by the 20th
+Personal|voltas.pdf|Voltas Split Air Conditioner~Installation and Operating Manual~Remote controller functions~Clean the filter every two weeks~Do not block the outlet
+Personal|apt.pdf|Green Meadows Apartment Owners Association~Dear residents,~Water tank cleaning will take place on Sunday. Please store water in advance.~Secretary
+Books|orw.pdf|1984~George Orwell~Part One~Chapter 1~It was a bright cold day in April, and the clocks were striking thirteen.

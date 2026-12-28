@@ -7,21 +7,23 @@ It never moves anything; see ``app/engine.py`` for the service that does.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from app.analyzer import safe_analyze_document
+from app.courses import OTHER_EXTS
 from app.heuristics import deterministic_analyze_document
 from app.ingestion import DOCUMENT_EXTENSIONS, ingest_file
 from app.ocr import IMAGE_EXTENSIONS
-from app.config import settings
-from app.proposals import Proposal, RuleOutcome, build_proposal
+from app.proposals import Proposal, RuleOutcome, build_proposal, propose_by_kind
 
 if TYPE_CHECKING:
     from app.analysis_models import DocumentAnalysis
     from app.document import NormalizedDocument
     from app.folder_index import FolderIndex
+    from app.memory import FiledMemory
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +31,17 @@ SUPPORTED_EXTS = {f".{e}" for e in DOCUMENT_EXTENSIONS}
 IMAGE_EXTS = {f".{e}" for e in IMAGE_EXTENSIONS}
 # Browser/partial-download markers: never process these.
 PARTIAL_SUFFIXES = (".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload")
+
+PHOTO_SURE = 0.70  # a photo is only touched when it is clearly a document
+PAGE_SURE, PAGE_WORDS = 0.45, 12  # or when it shows a page full of text; not for screenshots
+
+
+def _is_document_photo(document: "NormalizedDocument", confidence: float) -> bool:
+    if confidence >= PHOTO_SURE:
+        return True
+    words = set(re.findall(r"[^\W\d_]{3,}", document.text.lower()))
+    return confidence >= PAGE_SURE and len(words) >= PAGE_WORDS and not re.match(r"screen", document.file_name, re.I)
+
 
 RuleHook = Callable[["NormalizedDocument", "DocumentAnalysis"], "RuleOutcome | None"]
 
@@ -74,18 +87,19 @@ def process_file(
     wait: bool = True,
     folder_index: "FolderIndex | None" = None,
     should_stop: Callable[[], bool] | None = None,
+    memory: "FiledMemory | None" = None,
 ) -> Proposal | None:
     """
     Analyze one file and return a Proposal (or None if it should be ignored).
 
-    Types SortSense cannot read (videos, archives...) are ignored unless one of the user's
-    rules claims them. So are pictures, except those clearly recognized as a document:
-    nobody wants every holiday photo in the review queue.
+    Types SortSense cannot read (videos, archives...) go by their kind unless one of the user's
+    rules claims them. So do pictures, except those clearly recognized as a document.
     """
     path = Path(path)
     supported = path.suffix.lower() in SUPPORTED_EXTS
     is_image = path.suffix.lower() in IMAGE_EXTS
-    if is_partial_download(path) or (not supported and not is_image and rule_hook is None):
+    if is_partial_download(path) or (
+            not supported and not is_image and rule_hook is None and path.suffix.lower() not in OTHER_EXTS):
         return None
     if wait and not wait_until_stable(path, should_stop=should_stop):
         logger.warning("File disappeared or never became stable, skipping: %s", path)
@@ -98,7 +112,8 @@ def process_file(
     except Exception as exc:  # defensive: never let one file kill the worker
         logger.warning("Analysis failed for %s (%s); using deterministic", path.name, exc)
         analysis = deterministic_analyze_document(document)
-    if is_image and analysis.confidence < settings.confidence_threshold:
+    just_a_picture = is_image and not _is_document_photo(document, analysis.confidence)
+    if just_a_picture:
         analysis = analysis.model_copy(update={"new_filename": path.name})  # words in a photo are not its title
     outcome = None
     if rule_hook is not None:
@@ -111,8 +126,9 @@ def process_file(
     claimed = outcome is not None and (outcome.rule is not None or outcome.needs_review)
     recognized_image = is_image and document.extraction_status == "ok"
     if not supported and not claimed and not recognized_image:
-        return None
-    proposal = build_proposal(document, analysis, base_dir=base_dir, outcome=outcome, folder_index=folder_index)
-    if is_image and not claimed and (proposal.needs_review or analysis.confidence < settings.confidence_threshold):
-        return None
+        return propose_by_kind(path, base_dir, folder_index)
+    proposal = build_proposal(document, analysis, base_dir=base_dir, outcome=outcome, folder_index=folder_index,
+                              memory=memory)
+    if is_image and not claimed and (proposal.needs_review or just_a_picture):
+        return propose_by_kind(path, base_dir, folder_index)
     return proposal

@@ -58,7 +58,7 @@ Every move is logged and can be undone with one click. All processing stays on t
 - **Intent-Driven Natural Language Engine** — express complex organization rules in plain English (e.g., *"Move all examination question papers from this academic year into Examination Papers"*).
 - **Three Organization Modes** — Mode A (AI-Directed), Mode B (Manual Destination), and Mode C (Hybrid - Default).
 - **Reads what you download** — PDF, Word, PowerPoint, Excel, text and Markdown, plus scanned PDFs and photos of documents (English, recognized on your computer).
-- **100% offline & private** — works with no AI installed; zero telemetry, zero cloud uploads.
+- **100% offline & private** — works with no AI installed; zero telemetry, zero cloud uploads. An installed copy only asks GitHub whether there is a new version, which `SORTSENSE_AUTO_UPDATE=false` turns off.
 - **Live folder discovery** — create a folder such as `Electricity Bills` and matching files start going there, with no restart.
 - **Pre-Execution Organization Preview** — full inspection of routing plans, confidence scores, detected academic years, and warnings with per-file approve/reject/edit controls before any files move.
 - **Deterministic Safe File Execution** — path-traversal & symlink escape guards, collision-safe automatic suffixing, and no silent overwrites.
@@ -67,8 +67,8 @@ Every move is logged and can be undone with one click. All processing stays on t
 - **Intelligent auto-renaming** — transforms `DOC-WA0012.pdf` → `Electricity_Bill_September_2026.pdf`.
 - **Smart folder matching** — finds and reuses existing category folders instead of creating duplicates.
 - **Multi-browser watch** — auto-detects Chrome, Firefox, and OS-default download paths on Windows and Linux.
-- **Review Queue** — low-confidence files are surfaced in the GUI for manual one-click placement.
-- **Overview** — today's numbers, recent files with their details, and the files that need review, in a light or dark theme that is remembered.
+- **Review** — files SortSense is unsure about wait as cards: check the name, pick a folder, and file it or leave it.
+- **Dashboard** — the last seven days, where files went, and what needs you. Dark (charcoal and sand) by default, or light (cream and ink).
 
 ## Innovation and Differentiation
 
@@ -82,7 +82,7 @@ a8f31c92.pdf (invoice)             →  Finance/ACME_Labs_Tax_Invoice_INV-9842_M
 The key differentiators are:
 
 - **Deterministic first** — the same document always gives the same result, instantly, on any machine. Optional Gemma 4 is consulted only when that result is unsure.
-- **Confidence guardrails** — files below the configurable confidence threshold go to a Review Queue instead of being silently misplaced.
+- **Confidence guardrails** — files go to your closest folder or one of a few broad ones, and every move can be undone. Only files without a clue wait in the Review Queue; raise the limit in Preferences to be asked more often.
 - **Validated output** — whichever engine produced the suggestion, a Python layer blocks path-traversal characters, wrong extensions, and empty responses before any filesystem operation.
 - **Smart existing-folder reuse** — scans the output directory for a matching subfolder before creating a new one, preventing fragmentation.
 
@@ -137,7 +137,8 @@ flowchart LR
 
 | Category | Technologies |
 | -------- | ------------ |
-| Frontend | CustomTkinter desktop GUI (Obsidian/Emerald theme) with Intent & Preview panes |
+| Frontend | HTML, CSS and JavaScript without a framework, in a desktop window (`pywebview`: WebView2 on Windows, Qt WebEngine on Linux) |
+| Local API | FastAPI on `127.0.0.1`, protected by a key that changes at every launch |
 | Backend | Python 3.11+, Pydantic v2, `watchdog`, `shutil` |
 | Persistence | Atomic local JSON journals (`rules.json`, `history.json`) — zero cloud |
 | AI (optional, off by default) | Gemma 4 (`gemma4:e4b`) via Ollama |
@@ -165,16 +166,17 @@ flowchart LR
 | Path Validator | `app/intent/path_validator.py` | Validates target paths against traversal, null bytes, reserved names, and symlinks |
 | Planner | `app/intent/planner.py` | Compiles batch organization preview with explanations and confidence scores |
 | Safe Executor & Undo | `app/intent/executor.py` | Collision-safe file movements, operation logging, and 1-click rollback |
-| GUI | `app/gui.py` | Window, sidebar, search, theme and engine callbacks |
-| Screens | `app/screens/` | One module per screen: Overview, Review queue, Rules, Preview plan, History & undo, Activity log, Settings, dialogs |
-| Design system | `app/ui_kit.py`, `app/ui_table.py` | Colours, type, icons and controls used by every screen; bundled icons are in `assets/icons` |
+| Window | `app/desktop.py` | Opens the window, serves the screens to it, and keeps every other program out |
+| Screens | `app/web/` | Dashboard, Review, Rules, History, Preferences, and the opening animation |
+| Updates | `app/updates.py` | Finds, verifies and installs new releases |
+| Dashboard figures | `app/overview.py` | The last seven days, worked out from the history |
 | Config | `app/config.py` | Pydantic `Settings` singleton; all values overridable via env vars |
 
 ### Technical Decisions
 
-- **Threading model** — the watcher fires events on a background thread; each file's pipeline runs on its own daemon thread; all Tkinter widget updates are handed to the main thread through a queue (`SortSenseApp._post`) to avoid race conditions.
+- **Threading model** — the watcher fires events on a background thread; each file's pipeline runs on its own daemon thread; the screens ask the local API for changes, so nothing in the engine waits for the window.
 - **Pydantic v2 for all data models** — `DocumentAnalysis`, `ValidationResult`, `OrganizationRule`, `OrganizationPlan`, and `OperationRecord` are frozen Pydantic models, making invalid states unrepresentable.
-- **Confidence threshold** — configurable via `SORTSENSE_CONFIDENCE_THRESHOLD` (or legacy `FILEMIND_CONFIDENCE_THRESHOLD`) env var (default `0.85`). Files below threshold are flagged for human review rather than silently misrouted.
+- **Confidence threshold** — configurable via `SORTSENSE_CONFIDENCE_THRESHOLD` (or legacy `FILEMIND_CONFIDENCE_THRESHOLD`) env var (default `0.35`). Files below it wait for review.
 - **Collision-safe moves** — destination files are never overwritten; the router appends `_1`, `_2` … suffixes automatically.
 - **Local JSON persistence** — rules and operation audit logs use atomic writes with `.tmp` swapping for crash resilience with zero server or database overhead.
 
@@ -269,9 +271,9 @@ The Destination Intelligence Layer separates concerns into dedicated, single-res
 ### Organization Preview & Safe Execution
 
 - **Batch preview:** For batches, SortSense proposes and the user inspects the plan before anything moves. New downloads are filed automatically when the result is certain; set `SORTSENSE_AUTO_ORGANIZE=false` to approve every file yourself.
-- **Per-File Review:** On the **Preview plan** screen, users can approve, reject, or edit proposed destinations for individual files or approve the whole batch.
+- **Per-File Review:** Files that need a decision wait on the **Review** screen, where the name and folder can be changed. **Rules → Preview on my files** shows what would happen before anything moves.
 - **Deterministic Safe File Executor (`SafeFileExecutor`):** Validates paths, enforces permissions, and applies collision avoidance (appending `_1`, `_2` suffixes rather than overwriting).
-- **Operation Journal & 1-Click Rollback (`HistoryManager`):** Every operation is recorded in `history.json`. Clicking **Undo move** safely moves files back to their original locations.
+- **Operation Journal & 1-Click Rollback (`HistoryManager`):** Every operation is recorded in `history.json`. Clicking **Undo** safely moves files back to their original locations.
 
 ## Demonstration Workflow
 
@@ -280,31 +282,20 @@ Follow this step-by-step workflow to test the intent-driven file organization:
 1. **Place Incoming Files:**
    Drop sample files (e.g., a syllabus PDF, an NLP midterm exam paper, or a Python assignment) into your `Downloads` directory.
 2. **Open SortSense:**
-   Launch the app (`python -m app.gui`).
-3. **Select Mode & Enter Instruction:**
-   Open the **Rules** screen:
-   - Select **Hybrid** mode (or AI-Directed / Manual).
-   - Enter your natural-language instruction:
-     ```text
-     Move all examination question papers from this academic year into Examination Papers. Organize them by subject.
-     ```
-4. **Set Destination Folder (Mode B or C):**
-   Click **Browse** next to Destination and select `~/Documents/College/Examination Papers`.
-5. **Generate Plan Preview:**
-   Click **Generate preview plan**. SortSense ingests the files, parses the instruction, matches conditions, and creates a plan.
-6. **Review Proposed Changes:**
-   On the **Preview plan** screen, which opens by itself:
-   - Verify detected document types, extracted subjects, and proposed target paths.
-   - Inspect confidence scores and routing explanations.
-   - Optionally edit individual targets or reject specific items.
-7. **Execute approved batch:**
-   Click **Execute approved batch**. SortSense safely performs collision-safe atomic moves.
-8. **Verify Output:**
-   Open `~/Documents/College/Examination Papers/` and verify that documents are neatly sorted into subject subfolders (e.g. `Examination Papers/NLP/`).
-9. **Demonstrate 1-Click Undo:**
-   Open the **History & undo** screen:
-   - View the execution audit log with timestamps and status.
-   - Click **Undo move** on any executed item. The file is instantly restored to its original source path.
+   Launch the app (`python sortsense.py`).
+3. **Write a rule:**
+   Open **Rules**, enter an instruction and click **Add rule**:
+   ```text
+   Move all examination question papers from this academic year into Examination Papers. Organize them by subject.
+   ```
+4. **Preview:**
+   Click **Preview on my files** to see each new name and folder. Nothing moves yet.
+5. **Sort:**
+   Click **Sort these files**. Files SortSense is unsure about wait on the **Review** screen.
+6. **Verify the output:**
+   Open `Examination Papers` in your sorted folder and check that the documents are in subject folders (e.g. `Examination Papers/NLP/`).
+7. **Undo:**
+   Open **History** and click **Undo** on any move. The file returns to where it was, with its old name.
 
 ## Implementation During the Hackathon
 
@@ -350,10 +341,11 @@ The demo covers: launching the app, dropping a test PDF into the watched directo
 - **[`pypdfium2`](https://github.com/pypdfium2-team/pypdfium2) (BSD-3-Clause / Apache 2.0):** PDF text extraction, using Google's PDFium.
 - **[`tesserocr`](https://github.com/sirfz/tesserocr) (MIT), with [Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache 2.0):** Text recognition for scans and photos.
 - **[Tesseract `tessdata_fast`](https://github.com/tesseract-ocr/tessdata_fast) (Apache 2.0):** English text recognition data, in `assets/tessdata`.
-- **[`customtkinter`](https://github.com/TomSchimansky/CustomTkinter) (MIT):** Modern Tkinter widgets — used to build the desktop dashboard.
+- **[`pywebview`](https://github.com/r0x0r/pywebview) (BSD-3-Clause):** The desktop window. On Linux it uses [Qt for Python](https://doc.qt.io/qtforpython/) (LGPL-3.0).
+- **[`fastapi`](https://github.com/fastapi/fastapi) (MIT) and [`uvicorn`](https://github.com/encode/uvicorn) (BSD-3-Clause):** The local API between the screens and the engine.
+- **[Outfit](https://github.com/Outfitio/Outfit-Fonts) and [Hepta Slab](https://github.com/mjlagattuta/Hepta-Slab) (OFL 1.1):** Fonts, included in the app.
 - **[`pydantic`](https://github.com/pydantic/pydantic) (MIT):** Data validation — used for all structured data models across the pipeline.
-- **[`ollama-python`](https://github.com/ollama/ollama-python) (MIT):** Optional Python client for the local Ollama daemon (`requirements-ai.txt`).
-- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 438 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
+- **[`pytest`](https://github.com/pytest-dev/pytest) (MIT):** Test framework — 551 automated tests covering pipeline, intent rules, path safety, offline fallback, and rollback.
 
 ## Setup and Usage
 
@@ -371,7 +363,7 @@ git clone https://github.com/Minnolter12/bruteforceManager.git
 cd bruteforceManager
 ```
 
-**Linux / macOS:**
+**Linux:**
 ```bash
 chmod +x setup.sh
 ./setup.sh
@@ -393,8 +385,9 @@ All settings have sensible defaults and can be configured via environment variab
 | Optional AI | `SORTSENSE_ENABLE_AI` | — | `false` |
 | File certain matches automatically | `SORTSENSE_AUTO_ORGANIZE` | — | `true` |
 | Folders searched for existing destinations | `SORTSENSE_FOLDER_ROOTS` | — | sorted folder, Documents, Desktop |
+| Install new versions automatically | `SORTSENSE_AUTO_UPDATE` | — | `true` |
 | Read scans and photos | `SORTSENSE_OCR` | — | `true` |
-| Theme (`light`, `dark` or `system`) | `SORTSENSE_THEME` | — | `light` |
+| Theme (`light`, `dark` or `system`) | `SORTSENSE_THEME` | — | `dark` |
 | Settings file | `SORTSENSE_SETTINGS_FILE` | — | `~/.sortsense/settings.json` |
 | Ollama Host | `SORTSENSE_OLLAMA_HOST` | `FILEMIND_OLLAMA_HOST` | `http://localhost:11434` |
 | Gemma Model | `SORTSENSE_GEMMA_MODEL` | `FILEMIND_GEMMA_MODEL` | `gemma4:e4b` |
@@ -405,7 +398,7 @@ All settings have sensible defaults and can be configured via environment variab
 Precedence order:
 1. `SORTSENSE_*` environment variable (highest priority)
 2. `FILEMIND_*` legacy environment variable
-3. What you saved on the **Settings** page or through the API
+3. What you saved on the **Preferences** page or through the API
 4. Built-in default value
 
 Example configuration:
@@ -418,16 +411,16 @@ SORTSENSE_WATCHED_DIR=/path/to/custom/watch/folder
 
 ### Running the Project
 
-**Linux / macOS:**
+**Linux:**
 ```bash
 source .venv/bin/activate
-python -m app.gui
+python sortsense.py
 ```
 
 **Windows:**
 ```cmd
 .venv\Scripts\activate
-python -m app.gui
+python sortsense.py
 ```
 
 **Without a window** (servers, scripts):
@@ -444,17 +437,16 @@ python -m app.main --serve            # the same, plus the REST API on http://12
 
 1. The desktop window opens and immediately starts watching your Downloads folder (and any browser-specific download paths it detects).
 2. Drop a document (PDF, Word, PowerPoint, Excel, text, or a photo of one) into your Downloads directory.
-3. Watch the **Activity log** update with the detection event.
-4. Within seconds the file is renamed and moved into `~/Documents/Sorted/<category>/`.
-5. The numbers and the list on the **Overview** update by themselves.
-6. Low-confidence files appear in the **Review queue**. Choose a folder, click **Approve**, then **Execute approved** to move them.
-7. Open **Rules** at any time to provide natural language instructions, configure custom rules, and preview batch organizations.
-8. Use **Settings** to change the watched folders, the sorted folder, and what happens automatically. Choices are kept for the next launch.
-9. The review queue is also kept, and files that arrive while SortSense is closed are handled when it next starts. Files that were already there before you first ran SortSense are only touched when you ask.
+3. Within seconds the file is renamed and moved, and a message with an **Undo** button appears. Files go to a matching folder of yours, or to `~/Documents/Sorted/<category>/` when there is none.
+4. The **Dashboard** updates by itself.
+5. Files SortSense is unsure about appear in **Review**. Pick a folder and choose **File it**, or **Leave it there**.
+6. Open **Rules** to say what you want in plain language. When two rules fit the same file SortSense asks you; drag the rules into order and the higher one wins.
+7. Use **Preferences** to change the watched folders and what happens automatically. The switch beside the logo changes between dark and light. Choices are kept for the next launch.
+8. The review queue is also kept, and files that arrive while SortSense is closed are handled when it next starts. Files that were already there before you first ran SortSense are only touched when you ask.
 
 ### Running the Test Suite
 
-The SortSense automated test suite contains **438 unit, integration, and security tests**. They run offline and need neither Ollama nor its Python package. The GUI tests need `tkinter` and, on Linux, a display (`xvfb-run pytest`).
+The SortSense automated test suite contains **551 unit, integration, and security tests**. They run offline and need neither Ollama nor a display. `python sortsense.py --smoke-test` also opens the real window on temporary data and checks that it draws.
 
 ```bash
 # Run the entire test suite
@@ -471,42 +463,43 @@ pytest -v
 
 - **Formats and service (`tests/test_formats_and_service.py`):** Office files, scans and photos, damaged and hostile files, saved settings, memory between launches, and the REST API.
 - **Core product, end to end (`tests/test_core_engine.py`):** Content-based naming, live folder discovery, plain-language rules, real filesystem watching, review, undo, move safety, and AI staying off by default.
-- **Offline & Zero-Ollama Usability (`tests/test_offline_mode.py`):** Missing Ollama package, unreachable daemon failover, evidence-based confidence scoring, ambiguous file review isolation, Mode B manual independence, fast health-check cooldown, and end-to-end plan/execute/undo rollback.
+- **Offline & Zero-Ollama Usability (`tests/test_offline_mode.py`):** No Ollama, unreachable daemon failover, evidence-based confidence scoring, ambiguous file review isolation, Mode B manual independence, fast health-check cooldown, and end-to-end plan/execute/undo rollback.
 - **Natural Language Parsing & Rules (`tests/test_instruction_parser.py`, `tests/test_rule_manager.py`, `tests/test_rule_matcher.py`):** Structured rule extraction, invalid model outputs, ambiguous input clarification, atomic JSON persistence, and multi-factor rule matching.
 - **Intent Models & Configuration (`tests/test_intent_models.py`, `tests/test_config.py`):** Pydantic schemas, validation constraints, and configurable academic year calculation.
 - **Destination Intelligence & Organization Modes (`tests/test_destination_resolver.py`, `tests/test_modes_integration.py`):** Mode A (AI-Directed), Mode B (Manual Destination), Mode C (Hybrid), manual overrides, and 5-tier conflict resolution.
 - **Path Security & Filesystem Safety (`tests/test_path_validator.py`, `tests/test_executor_and_undo.py`):** Directory traversal prevention (`../`), null bytes, Windows reserved device names (`CON`, `PRN`), symlink escapes, collision suffixing (`_1`, `_2`), and 1-click operation rollback / undo.
-- **Planner & Review (`tests/test_planner.py`, `tests/test_gui_intent.py`):** Non-destructive plan generation, per-file approve/reject actions, and GUI callback integration.
+- **Everyday files (`tests/test_everyday_files.py`):** More than 200 made-up downloads (bills, tickets, reports, letters, recipes...) that must land where a person would put them, and get a name that says what they are.
+- **Window and screens (`tests/test_desktop.py`):** The launch key, dashboard figures, previewing, reviewing, undoing and the order of rules.
+- **Planner (`tests/test_planner.py`):** Non-destructive plan generation and per-file approve/reject.
 - **Baseline Pipeline (`tests/test_ingestion.py`, `tests/test_analysis.py`, `tests/test_validation.py`, `tests/test_organizer.py`, `tests/test_watcher.py`):** Original 177 baseline tests covering watchers, text extractors, validation layers, and router logic.
 
-## Windows Desktop Distribution (v1.0.0)
+## Downloads for Windows and Ubuntu
 
-> The published v1.0.0 files predate version 1.1.0 described in this README. Build the current version with `python -m PyInstaller sortsense.spec`, then compile `installer/sortsense.iss` with Inno Setup.
+| System | File | Install |
+| :--- | :--- | :--- |
+| Windows 10/11, 64-bit | `SortSense-Setup.exe` | Run it; no administrator rights needed. If Windows says it does not recognize the app, choose **More info → Run anyway**: the installer is not code-signed yet. |
+| Ubuntu 22.04 or newer, 64-bit | `SortSense.deb` | Open it with the app installer, or run `sudo apt install ./SortSense.deb` |
 
-SortSense is packaged as a native 64-bit Windows desktop application, available as both a standard setup installer and a standalone portable archive.
+Neither needs Python, and sorting never needs an internet connection.
 
-### Downloads & Verification
+#### Code signing policy
+Signing of the Windows installer has been applied for and is **not active yet**. Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Roles and what is signed: [CODE_SIGNING.md](CODE_SIGNING.md). What the app does and does not send: [PRIVACY.md](PRIVACY.md).
 
-| Distribution | File | Size | SHA-256 Checksum |
-| :--- | :--- | :--- | :--- |
-| **Windows Installer** | `SortSense-Setup-v1.0.0.exe` | 44.02 MB | `D1844E60FDCF08262D14211E4F7C0EEA5349C4B71DFD35762EE7A6B252E888D5` |
-| **Portable ZIP** | `SortSense-Portable-v1.0.0.zip` | 58.21 MB | `556ECB4DF45AB18159E710425AC394D2BEB112078352BD2536F6FD4F986FBC30` |
+#### Automatic updates
+An installed SortSense looks for a new release on GitHub when it opens and every 30 minutes after that (sooner after a failed try). It downloads the release in the background and checks it against the SHA-256 published with the release; a download that was cut off goes on where it stopped. On Windows it is installed when SortSense closes, or at once with **Restart now**. On Ubuntu the system asks for your password first. The request contains nothing about you or your files; set `SORTSENSE_AUTO_UPDATE=false` to turn it off.
 
-### Installation Instructions
+#### Publishing a new version
+1. Change `__version__` in `app/__init__.py` and update `CHANGELOG.md`.
+2. Push to `offline-core-engine`. GitHub builds and tests both installers, and puts them in a **draft** release if every test passes (`.github/workflows/release.yml`).
+3. Open the draft under **Releases** on GitHub, try the files, and click **Publish release**. Installed copies then update themselves.
 
-#### Option 1: Standard Windows Installer (Recommended)
-1. Download `SortSense-Setup-v1.0.0.exe`.
-2. Run the installer. It installs cleanly into `%LOCALAPPDATA%\Programs\SortSense` without requiring administrator privileges.
-3. Launch SortSense from the Desktop shortcut or Start Menu.
+A push without a new version number creates no release. If the project moves to another repository or branch, change `REPOSITORY` in `app/updates.py` and the branch in the workflow **before** the last release from the old place, so that installed copies follow.
 
-#### Option 2: Portable ZIP (Zero Installation)
-1. Download `SortSense-Portable-v1.0.0.zip`.
-2. Extract the archive to any desired location (e.g., a secondary drive or USB flash drive).
-3. Run `SortSense.exe` inside the extracted folder.
-   > **Note on Portable Persistence:** By default, user rules, history, and preferences are safely stored in `%USERPROFILE%\.sortsense` so they persist across portable folder updates. To isolate rules completely to a custom path, set `SORTSENSE_RULES_FILE` and `SORTSENSE_HISTORY_FILE`.
+The file names never change, so these links always give the latest version:
+[Windows](https://github.com/aadiur/sortsense-extended/releases/latest/download/SortSense-Setup.exe) and [Ubuntu](https://github.com/aadiur/sortsense-extended/releases/latest/download/SortSense.deb).
 
 #### Data Preservation on Uninstall
-Running `unins000.exe` or uninstalling via Windows Settings removes application binaries and shortcuts while **guaranteeing** that `%USERPROFILE%\.sortsense` (your personal rules, operation history, and settings) remains untouched.
+Uninstalling, through Windows Settings or `sudo apt remove sortsense`, removes the app and its shortcuts while **guaranteeing** that `.sortsense` in your user folder (your personal rules, operation history, and settings) remains untouched.
 
 ### Optional Ollama & Gemma 4 Setup
 
@@ -518,8 +511,7 @@ Everything in SortSense works without Ollama, and AI is off by default. To add a
    ollama pull gemma4:e4b
    ```
    *(To use standard models like `gemma2:2b`, set the environment variable `SORTSENSE_GEMMA_MODEL=gemma2:2b`)*
-3. Running from source? Install the client: `pip install -r requirements-ai.txt`.
-4. Set `SORTSENSE_ENABLE_AI=true` before launching, or use the AI switch in **Settings**.
+3. Turn on **Ask a local AI when unsure** in **Preferences** (or set `SORTSENSE_ENABLE_AI=true` before launching).
 
 If Ollama is later stopped or removed, SortSense carries on with the offline engine.
 
@@ -534,7 +526,7 @@ If Ollama is later stopped or removed, SortSense carries on with the offline eng
 
 - [Ollama](https://ollama.com/) for the local LLM runtime.
 - [Google DeepMind](https://deepmind.google/) for the open-weight Gemma 4 model.
-- [TomSchimansky/CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) for the modern Tkinter UI framework.
+- [r0x0r/pywebview](https://github.com/r0x0r/pywebview) for the desktop window.
 - [gorakhargosh/watchdog](https://github.com/gorakhargosh/watchdog) for the cross-platform filesystem monitoring library.
 - [py-pdf/pypdf](https://github.com/py-pdf/pypdf) for PDF text extraction.
 - [pydantic/pydantic](https://github.com/pydantic/pydantic) for data validation.

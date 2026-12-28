@@ -18,7 +18,9 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable
 
-from app.doctypes import BY_SLUG, CATEGORY_ALIASES, normalize
+from app.courses import find_course
+from app.doctypes import VAGUE_TYPES, BY_SLUG, CATEGORY_ALIASES, normalize
+from app.naming import tidy_filename
 from app.topics import SUBJECT_ALIASES
 
 if TYPE_CHECKING:
@@ -36,7 +38,8 @@ _PROJECT_MARKERS = {".git", "node_modules", "pyvenv.cfg", "package.json", "pypro
 _GENERIC_FOLDERS = {"document", "download", "desktop", "new folder", "folder", "file", "misc", "miscellaneou", "other",
                     "stuff", "work", "home", "house", "personal", "private", "archive", "old", "new", "backup", "data", "image",
                     "picture", "photo", "video", "music", "temp", "unsorted", "sorted", "general", "important", "pdf", "text",
-                    "office", "family", "project", "report", "note", "paper", "book", "form", "letter", "class", "my"}
+                    "office", "family", "project", "report", "note", "paper", "book", "form", "letter", "class", "my",
+                    "example", "sample", "test", "lab", "code", "program", "src", "output", "input", "result", "question", "engineering"}
 _STOP = {"my", "the", "and", "of", "all", "for", "a", "an"}
 _YEAR = re.compile(r"^(?:19|20)\d\d$")
 
@@ -62,6 +65,10 @@ def _split_years(tokens: tuple[str, ...]) -> tuple[tuple[str, ...], set[str]]:
 _SUBJECT_KEYS = {subj: {fold_name(a) for a in (subj, *names)} for subj, names in SUBJECT_ALIASES.items()}
 _CATEGORY_KEYS = {cat: {fold_name(a) for a in (cat, *names)} for cat, names in CATEGORY_ALIASES.items()}
 _ALL_CATEGORY_KEYS = set().union(*_CATEGORY_KEYS.values())
+
+
+def _name_words(name: str) -> set[str]:
+    return {w for w in fold_name(Path(tidy_filename(name)).stem) if len(w) > 2 and not w.isdigit() and w not in _GENERIC_FOLDERS}
 
 
 @dataclass(frozen=True)
@@ -157,6 +164,25 @@ class FolderIndex:
         hits.sort(key=lambda f: (self._roots.index(f.root), f.path.name.lower() != name.lower()))
         return hits[0].path if hits else None
 
+    def similar(self, file_name: str) -> Path | None:
+        """The folder that already holds a file with (nearly) the same name."""
+        wanted = _name_words(file_name)
+        best: tuple[float, Path] | None = None
+        for folder in self.folders() if wanted else ():
+            if folder.depth > 2:
+                continue
+            try:
+                with os.scandir(folder.path) as entries:
+                    names = [e.name for e, _ in zip(entries, range(400)) if e.is_file(follow_symlinks=False)]
+            except OSError:
+                continue
+            for name in names:
+                words = _name_words(name)
+                score = len(wanted & words) / max(len(wanted | words), 1)
+                if (score >= 0.6 and len(wanted & words) >= 2 or wanted == words) and (best is None or score > best[0]):
+                    best = score, folder.path
+        return best[1] if best else None
+
     # -- matching ------------------------------------------------------------
     def match(self, document: "NormalizedDocument", analysis: "DocumentAnalysis") -> FolderMatch | None:
         """Best existing folder for a document, or None. Ties are reported, never guessed."""
@@ -191,14 +217,18 @@ class _Profile:
         self.confidence = analysis.confidence
         self.known = analysis.category.strip().lower() not in ("", "general") and analysis.confidence >= 0.35
         doc_type = BY_SLUG.get(normalize(analysis.document_type).replace(" ", "_"))
-        study = doc_type.study if doc_type else bool(analysis.subject)
+        study = doc_type.study if doc_type else bool(analysis.subject) or analysis.document_type == "Study Material"
+        self.study = study
+        course = find_course(document.text) if study else None
+        self.course = fold_name(course.title) if course else ()
+        self.wider_keys = _SUBJECT_KEYS.get(course.subject, set()) if course and course.subject else set()
         self.subject = analysis.subject if self.known and study else None
         self.subject_keys = _SUBJECT_KEYS.get(self.subject, {fold_name(self.subject)}) if self.subject else set()
         self.type_keys, self.category_keys = set(), set()
         if self.known:
             self.type_keys = {fold_name(a) for a in (doc_type.label, *doc_type.aliases)} if doc_type \
                 else {fold_name(analysis.document_type)}
-            broad = doc_type.category if doc_type else "Education" if study else analysis.category
+            broad = doc_type.category if doc_type and doc_type.slug not in VAGUE_TYPES else analysis.category if doc_type else "Education" if study else analysis.category
             self.category_keys = _CATEGORY_KEYS.get(broad, set()) | {fold_name(analysis.category)}
         self.org = fold_name(analysis.organization or "")
         date = re.match(r"\d{4}", analysis.document_date or "")
@@ -239,18 +269,28 @@ class _Profile:
             return 0.90 if in_heading else 0.86 if count >= 2 else 0.70 if count else 0.0
         return 0.88 if in_heading and count >= 2 else 0.70 if in_heading or count >= 3 else 0.0
 
+    def _is_course(self, tokens: tuple[str, ...]) -> bool:
+        """'Optimization' holds 'Optimization Techniques'; 'Engineering' does not hold every engineering course."""
+        shared = set(tokens) & set(self.course)
+        return bool(shared) and set(tokens) <= set(self.course) and not set(tokens) <= _GENERIC_FOLDERS and (
+            tokens[0] == self.course[0] or len(shared) > 1)
+
     def score(self, folder: IndexedFolder) -> tuple[int, float, str] | None:
         """(rank, confidence, reason) or None. Rank orders folders; confidence decides auto vs review."""
         tokens, name = folder.tokens, folder.path.name
         if folder.years and self.year not in folder.years:
             return None  # 'Invoices 2025' is not for a 2026 invoice
         content = self._content_confidence(tokens)
-        if self._alias_hit(tokens, self.subject_keys):
+        if self._is_course(tokens):
+            rank, conf, why = 102, max(self.confidence, content), "is for this course"
+        elif self._alias_hit(tokens, self.subject_keys):
             rank, conf, why = 100, max(self.confidence, content), f"holds {self.subject}"
         elif self._alias_hit(tokens, self.type_keys):
             rank, conf, why = 98, max(self.confidence, content), "is for this type of document"
         elif len(tokens) > 1 and self.org and set(tokens) == set(self.org):
             rank, conf, why = 90, max(self.confidence, content), "matches the sender"
+        elif self._alias_hit(tokens, self.wider_keys):
+            rank, conf, why = 85, self.confidence, "covers this course"
         elif tokens in self.category_keys:
             rank, conf, why = 80, self.confidence, "covers this category"
         elif content and (len(tokens) > 1 or self.confidence < 0.85):
@@ -273,7 +313,8 @@ class _Profile:
             elif words and words not in _ALL_CATEGORY_KEYS and not set(words) <= _GENERIC_FOLDERS:
                 if self._mentions(words):
                     rank += 3
+                elif not self.study:
+                    return None  # 'Client B/Invoices' - nothing says this document belongs to Client B
                 else:
-                    # e.g. 'Client B/Invoices' - nothing says this document belongs to Client B
-                    rank, conf = rank - 5, min(conf, 0.80)
+                    rank -= 5
         return rank, round(conf, 2), f"Existing folder '{name}' {why}"

@@ -3,7 +3,7 @@
 # Exit immediately if a command exits with a non-zero status
 set -e
 
-echo "🚀 Starting SortSense Setup for Linux/macOS..."
+echo "🚀 Starting SortSense Setup for Linux..."
 
 # 1. Check Python
 if ! command -v python3 &> /dev/null; then
@@ -30,6 +30,6 @@ echo "✅ Setup Complete!"
 echo "--------------------------------------------------------"
 echo "To launch the SortSense UI, run:"
 echo "  source .venv/bin/activate"
-echo "  python -m app.gui"
+echo "  python sortsense.py"
 echo "--------------------------------------------------------"
 echo "Optional local AI (not needed for any core feature): see INSTALL.md"

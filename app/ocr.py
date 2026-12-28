@@ -87,7 +87,7 @@ def read_images(images: list) -> str:
         return ""
 
 
-def load_image(path: Path):
+def load_image(path: "Path | BinaryIO"):
     """The picture upright, grey and at a readable size. None when it cannot be a document."""
     from PIL import Image, ImageOps
 
@@ -100,5 +100,5 @@ def load_image(path: Path):
             image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
             return image
     except Exception as exc:  # Pillow raises many types for damaged files
-        logger.info("Not a readable image: %s (%s)", path.name, exc)
+        logger.info("Not a readable image: %s (%s)", getattr(path, "name", "inside a document"), exc)
         return None

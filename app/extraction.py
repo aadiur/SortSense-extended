@@ -124,7 +124,7 @@ def find_academic_range(text: str) -> str | None:
 
 _ORG_LABEL = re.compile(r"^\s*(?:from|vendor|seller|sold by|supplier|issued by|company|company name|biller|merchant|"
                         r"employer|bank name|airline|hospital|insurer)\s*[:\-]\s*(.+)$", re.I)
-_LEGAL_SUFFIX = re.compile(r"[\s,]+(?:pvt|private|ltd|limited|llc|llp|inc|incorporated|corp|corporation|co|gmbh|plc)\b\.?.*$", re.I)
+_LEGAL_SUFFIX = re.compile(r"[\s,]+(?:pvt|private|ltd|limited|llc|llp|inc|incorporated|corp|corporation(?!\s+of)|co|gmbh|plc)\b\.?.*$", re.I)
 _ORG_HINT = re.compile(r"\b(?:pvt|ltd|limited|llc|llp|inc|corp|corporation|gmbh|plc|bank|university|institute|"
                        r"college|hospital|airlines|technologies|enterprises|services|solutions)\b", re.I)
 

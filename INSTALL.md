@@ -2,25 +2,27 @@
 
 ## Quick Install (Windows 10/11 x64)
 
-### Option A: Installer (recommended)
-1. Download `SortSense-Setup.exe` from the [GitHub Actions artifact](https://github.com/Minnolter12/SortSense/actions)
+1. Download [`SortSense-Setup.exe`](https://github.com/aadiur/SortSense-extended/releases/latest/download/SortSense-Setup.exe) (or pick it from the [latest release](https://github.com/aadiur/SortSense-extended/releases/latest))
 2. Double-click to install (no admin rights needed; installs to `%LOCALAPPDATA%\Programs\SortSense`)
-3. Launch from **Start Menu → SortSense** or the Desktop shortcut
+3. If Windows says it does not recognize the app, choose **More info → Run anyway**
+4. Launch from **Start Menu → SortSense** or the Desktop shortcut
 
-### Option B: Portable ZIP
-1. Download `SortSense-Portable.zip`
-2. Extract anywhere (e.g. `D:\Tools\SortSense\`)
-3. Run `SortSense.exe` — no installation step
+## Quick Install (Ubuntu 22.04 or newer)
+
+1. Download [`SortSense.deb`](https://github.com/aadiur/SortSense-extended/releases/latest/download/SortSense.deb)
+2. Open it with the app installer, or run `sudo apt install ./SortSense.deb`
+3. Launch **SortSense** from the applications menu
 
 ---
 
 ## First Run
 
-1. SortSense opens the Overview. On the first launch a short introduction appears.
-2. Go to **Settings** → set your watch folder (default: `Downloads`).
-3. Set your sorted output folder (default: `Documents\Sorted`).
-4. Click **Save settings**. Your choices are kept for the next launch.
-5. Drop or save a file in the watched folder. Recognized documents are renamed and filed within a few seconds; unclear ones appear in the **Review queue**.
+1. SortSense opens with a short animation. On the first launch it leads to a welcome page; click **Get started**.
+2. Go to **Preferences** → set your watched folders (default: `Downloads`).
+3. Files that fit none of your folders go to `Documents\Sorted`. Changes are saved as you make them.
+4. Drop or save a file in the watched folder. Recognized documents are renamed and filed within a few seconds; unclear ones appear in **Review**.
+
+The Windows app draws its window with Microsoft Edge WebView2, which is part of Windows 11 and of up-to-date Windows 10. If it is missing, SortSense opens in your browser instead; [install WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) to get the window.
 
 ---
 
@@ -30,13 +32,13 @@ All user data lives in `%USERPROFILE%\.sortsense\`:
 
 ```
 ~\.sortsense\
-  settings.json    — your choices on the Settings page
+  settings.json    — your choices on the Preferences page
   rules.json       — your saved organization rules
   history.json     — move history (for Undo)
   state.json       — files waiting for review
   sortsense.log    — diagnostic log; stays on this computer
   tessdata\        — optional: extra languages for reading scans (create it yourself)
-  .first_run_completed — marker file (delete to see the welcome dialog again)
+  .welcome_shown   — marker file (delete to see the welcome page again)
 ```
 
 **Uninstalling does NOT delete this folder.** Your rules and history survive uninstall/reinstall.
@@ -54,7 +56,7 @@ All user data lives in `%USERPROFILE%\.sortsense\`:
 ollama pull gemma4:e4b
 ```
 
-3. In SortSense, open **Settings**, turn on the AI switch and click **Save Settings**.
+3. In SortSense, open **Preferences** and turn on the AI switch.
 
 Turn the switch off to stop using it.
 
@@ -72,18 +74,19 @@ For each test machine, verify:
 - [ ] App launches from Start Menu shortcut
 - [ ] App launches from Desktop shortcut
 - [ ] Deterministic mode: drop a recognizable PDF/TXT (e.g. an electricity bill) into the watched folder → it is renamed and filed within a few seconds
-- [ ] An unclear document stays in place and appears in the Review Queue
+- [ ] An unclear document stays in place and appears in Review
 - [ ] Create a new folder such as `Documents\Electricity Bills` → the next bill goes there without a restart
 - [ ] Proposal has a content-based filename (not the opaque original name)
-- [ ] Approve + Execute moves the file and shows it in History
+- [ ] **File it** moves the file and shows it in History
 - [ ] Undo restores the file to its original path with its original name
-- [ ] Reject leaves the file untouched
+- [ ] **Leave it there** leaves the file untouched
 - [ ] A Word file, a scanned PDF and a photo of a bill are each renamed and filed
-- [ ] Change the sorted folder in Settings, restart → the choice is kept
-- [ ] Leave a file in the Review Queue, restart → it is still there
+- [ ] Add a watched folder in Preferences, restart → the choice is kept
+- [ ] When a newer version is published, a message says it is ready, and closing SortSense installs it
+- [ ] Leave a file in Review, restart → it is still there
 - [ ] Uninstall → `~\.sortsense\` survives → Reinstall → rules/history intact
-- [ ] Switch to dark mode, restart → the choice is kept
-- [ ] (If AI is turned on and the model is pulled) Settings shows "Ready" at Model
+- [ ] Switch to light mode, restart → the choice is kept
+- [ ] (If AI is turned on and the model is pulled) Preferences shows "Ready" under Local AI
 - [ ] (Default, AI off) The sidebar shows "Watching" and the name of your folder
 
 ---
@@ -92,9 +95,9 @@ For each test machine, verify:
 
 Please include:
 - Windows version (`winver`)
-- SortSense version (the ? button at the top right)
+- SortSense version (Windows: Settings → Apps → Installed apps; Ubuntu: `sortsense --version`)
 - Whether Ollama is installed and which model
 - Steps to reproduce
-- Screenshot of the Review Queue or error dialog
+- Screenshot of the problem, and `sortsense.log` if you can share it
 
 Open an issue at: https://github.com/Minnolter12/SortSense/issues

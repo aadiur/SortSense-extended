@@ -7,9 +7,8 @@ Run with: .venv/bin/python tests/smoke_test_live.py
 import sys
 
 try:
-    import ollama
-    c = ollama.Client(host="http://localhost:11434")
-    c.list()
+    import urllib.request
+    urllib.request.urlopen("http://localhost:11434/api/tags", timeout=2).close()
 except Exception as e:
     print(f"SKIPPED: Ollama unavailable — {e}")
     sys.exit(0)

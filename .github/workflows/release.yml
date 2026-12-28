@@ -1,0 +1,313 @@
+name: Release Downloads
+
+# Every push to the branches below builds and tests SortSense-Setup.exe and SortSense.deb. When the
+# version in app/__init__.py has no release yet, they are put in a DRAFT release. Nobody receives it until
+# a person publishes it; then installed copies update themselves (app/updates.py). Without a new
+# version number the files are only built: they are under "Artifacts" on the page of the run.
+on:
+  push:
+    branches: [offline-core-engine]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Double-clicking preview.bat on a computer that has only Python must end on a working page
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - shell: pwsh
+        run: |
+          Start-Process cmd -ArgumentList '/c','preview.bat' -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          foreach ($i in 1..100) {
+            Start-Sleep 4
+            try { $page = Invoke-WebRequest http://127.0.0.1:8765/mix/ -UseBasicParsing; break } catch { }
+          }
+          Get-Content out.txt, err.txt | Select-Object -Last 30
+          if (-not $page -or $page.Content -notmatch 'mix.css') { throw 'The preview did not open' }
+
+  # The published version before the latest one, on a real Windows, has to become the latest one by itself
+  published-update:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - shell: pwsh
+        run: |
+          $tags = @(gh api "repos/$env:GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft|not) | .tag_name')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list the releases' }
+          if ($tags.Count -lt 2) {
+            "::notice::Skipped: updating from one published release to the next needs two, and there is $($tags.Count)"
+            exit 0
+          }
+          $latest, $before = $tags[0].TrimStart('v'), $tags[1]
+          "From $before to $latest"
+          gh release download $before -R $env:GITHUB_REPOSITORY -p SortSense-Setup.exe
+          Start-Process .\SortSense-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{5C1D8213-9E4B-4E38-A32B-975F78DE26A1}_is1'
+          "Installed: $((Get-ItemProperty $key).DisplayVersion)"
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\SortSense\SortSense.exe" -PassThru
+          foreach ($i in 1..40) {
+            Start-Sleep 3
+            if (Test-Path "$HOME\.sortsense\updates\SortSense-Setup.exe") { "Downloaded after $($i * 3) s"; break }
+          }
+          Start-Sleep 3
+          "Window closed: $($app.CloseMainWindow())"
+          $app.WaitForExit(30000)
+          foreach ($i in 1..30) { Start-Sleep 3; $now = (Get-ItemProperty $key).DisplayVersion; if ($now -eq $latest) { break } }
+          Get-ChildItem "$HOME\.sortsense" -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+          Get-ChildItem "$HOME\.sortsense" -Recurse -Filter *.log* | ForEach-Object { Get-Content $_.FullName -Tail 40 }
+          if ($now -ne $latest) { throw "Still $now" }
+
+  # A copy that believes it is old has to replace itself with the published version, with this version's updater
+  own-updater:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - shell: pwsh
+        run: |
+          Set-Content app\__init__.py '__version__ = "1.0.0"'
+          python -m PyInstaller sortsense.spec --noconfirm
+          if ($LASTEXITCODE -ne 0) { throw 'The build failed' }
+          # closing is tried again: on a slow machine the window may not be there yet
+          $app = Start-Process dist\SortSense\SortSense.exe -PassThru
+          Start-Sleep 9; foreach ($i in 1..15) { if ($app.HasExited) { break }; $app.Refresh(); $app.CloseMainWindow() | Out-Null; $app.WaitForExit(2000) | Out-Null }   # perhaps during the download
+          Get-ChildItem "$HOME\.sortsense\updates" | Format-Table Name, Length
+          $app = Start-Process dist\SortSense\SortSense.exe -PassThru
+          foreach ($i in 1..40) { Start-Sleep 3; if (Test-Path "$HOME\.sortsense\updates\SortSense-Setup.exe") { break } }
+          Start-Sleep 3; foreach ($i in 1..15) { if ($app.HasExited) { break }; $app.Refresh(); $app.CloseMainWindow() | Out-Null; $app.WaitForExit(2000) | Out-Null }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{5C1D8213-9E4B-4E38-A32B-975F78DE26A1}_is1'
+          foreach ($i in 1..30) { Start-Sleep 3; $now = (Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion; if ($now) { break } }
+          Get-Content "$HOME\.sortsense\sortsense.log" -Tail 30
+          "Installed by itself: $now"
+          if (-not $now) { throw 'The update was not installed' }
+
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read  # SignPath checks that this workflow built the file
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q --ignore=tests/smoke_test_live.py
+      - run: python -m PyInstaller sortsense.spec --noconfirm
+      # Off until SignPath has accepted the project and SIGNPATH_ORGANIZATION_ID is set; see CODE_SIGNING.md
+      - name: Is this a version to be signed?
+        id: signing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORGANIZATION: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          wanted=false
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' app/__init__.py)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ -n "$ORGANIZATION" && "$GITHUB_EVENT_NAME" == push ]]; then
+            published=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name')
+            grep -qxF "v$version" <<< "$published" || wanted=true
+          fi
+          echo "wanted=$wanted" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        id: unsigned-app
+        if: steps.signing.outputs.wanted == 'true'
+        with:
+          name: unsigned-app
+          path: dist/SortSense/SortSense.exe
+          if-no-files-found: error
+      - uses: signpath/github-action-submit-signing-request@v3
+        if: steps.signing.outputs.wanted == 'true'
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 7200  # a person approves it
+          parameters: |
+            version: "${{ steps.signing.outputs.version }}"
+          output-artifact-directory: dist/SortSense
+      - name: Test the packaged app
+        shell: pwsh
+        run: |
+          $env:SORTSENSE_SMOKE_REPORT = "$PWD\smoke.txt"
+          $env:SORTSENSE_SMOKE_PICTURE = "$PWD\window.png"
+          $app = Start-Process dist\SortSense\SortSense.exe -ArgumentList '--smoke-test' -PassThru
+          if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'The app did not finish' }
+          if ($app.ExitCode -ne 0) {
+            Get-Content smoke.txt -ErrorAction SilentlyContinue
+            Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='.NET Runtime'} -MaxEvents 1 -ErrorAction SilentlyContinue | Format-List Message
+            throw "The app failed with exit code $($app.ExitCode)"
+          }
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          nuget install Tools.InnoSetup -Version 6.7.3 -Source https://api.nuget.org/v3/index.json -OutputDirectory build
+          if ($LASTEXITCODE -ne 0) { throw 'Could not get Inno Setup' }
+          $version = python -c "import app; print(app.__version__)"
+          & build\Tools.InnoSetup.6.7.3\tools\ISCC.exe "/DMyAppVersion=$version" installer\sortsense.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+      - uses: actions/upload-artifact@v4
+        id: unsigned-installer
+        if: steps.signing.outputs.wanted == 'true'
+        with:
+          name: unsigned-installer
+          path: dist/SortSense-Setup.exe
+          if-no-files-found: error
+      - uses: signpath/github-action-submit-signing-request@v3
+        if: steps.signing.outputs.wanted == 'true'
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 7200  # a person approves it
+          parameters: |
+            version: "${{ steps.signing.outputs.version }}"
+          output-artifact-directory: dist
+      - name: The files say who they are, and are signed when they should be
+        shell: pwsh
+        run: |
+          foreach ($file in 'dist\SortSense\SortSense.exe', 'dist\SortSense-Setup.exe') {
+            $info = (Get-Item $file).VersionInfo
+            $signature = (Get-AuthenticodeSignature $file).Status
+            "$file | $($info.ProductName) $($info.ProductVersion) | $signature"
+            if ("$($info.ProductName)".Trim() -ne 'SortSense' -or -not "$($info.ProductVersion)".Trim()) { throw 'Name or version is missing' }
+            if ('${{ steps.signing.outputs.wanted }}' -eq 'true' -and $signature -ne 'Valid') { throw 'Not signed' }
+          }
+      - name: Install it and test the installed app
+        shell: pwsh
+        run: |
+          Start-Process dist\SortSense-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\SortSense\SortSense.exe" -ArgumentList '--smoke-test' -PassThru
+          if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'The installed app did not finish' }
+          if ($app.ExitCode -ne 0) { throw "The installed app failed with exit code $($app.ExitCode)" }
+      - name: Update it while it is open, as the app itself does
+        shell: pwsh
+        run: |
+          $exe = "$env:LOCALAPPDATA\Programs\SortSense\SortSense.exe"
+          $old = Start-Process $exe -PassThru
+          Start-Sleep 12
+          if ($old.HasExited) { throw 'The app did not stay open' }
+          $setup = Start-Process dist\SortSense-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/RELAUNCH=1' -PassThru
+          Start-Sleep 2
+          if (-not $old.HasExited) { $old.CloseMainWindow() | Out-Null }
+          if (-not $setup.WaitForExit(90000)) { throw 'The update did not finish' }
+          if ($setup.ExitCode -ne 0) { throw "The update failed with exit code $($setup.ExitCode)" }
+          Start-Sleep 10
+          $new = Get-Process SortSense -ErrorAction SilentlyContinue | Where-Object Id -ne $old.Id
+          if (-not $old.HasExited -or -not $new) { throw 'The app did not open again after the update' }
+          $new | Stop-Process
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-picture
+          path: window.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/SortSense-Setup.exe
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-22.04  # the oldest supported Ubuntu: apps built here also run on newer ones
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libegl1 libnss3 libxcb-cursor0 libxkbcommon-x11-0
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q --ignore=tests/smoke_test_live.py
+      - run: python -m PyInstaller sortsense.spec --noconfirm
+      - run: installer/linux/build_deb.sh
+      - name: Test the installed package
+        run: |
+          sudo apt-get install -y ./dist/SortSense.deb
+          xvfb-run -a timeout 120 sortsense --smoke-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/SortSense.deb
+          if-no-files-found: error
+
+  bare-ubuntu:
+    needs: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        version: ["22.04", "24.04"]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: files
+      - name: Test the package on a system that has nothing else installed
+        run: |
+          # --init: xvfb-run waits forever when it is the first process
+          docker run --rm --init --shm-size=1g -e DEBIAN_FRONTEND=noninteractive -v "$PWD/files:/files:ro" "ubuntu:${{ matrix.version }}" bash -ec '
+            apt-get update -qq && apt-get install -y -qq /files/SortSense.deb >/dev/null
+            if ldd /opt/sortsense/_internal/PySide6/QtWebEngineWidgets.abi3.so | grep "not found"; then exit 1; fi
+            apt-get install -y -qq xvfb xauth >/dev/null
+            timeout -k 5 150 xvfb-run -a sortsense --smoke-test'
+
+  release:
+    if: github.event_name == 'push'
+    needs: [windows, linux, bare-ubuntu]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is this a new version?
+        id: version
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' app/__init__.py)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Unusable version '$version'"; exit 1; }
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name')
+          grep -qxF "v$version" <<< "$published" && echo "new=false" >> "$GITHUB_OUTPUT" || echo "new=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.new == 'true'
+        with:
+          path: files
+          pattern: "{windows,linux}"
+          merge-multiple: true
+      - name: Prepare the draft release
+        if: steps.version.outputs.new == 'true'
+        run: |
+          cd files && sha256sum SortSense-Setup.exe SortSense.deb > SHA256SUMS.txt
+          tag="${{ steps.version.outputs.tag }}"
+          # A draft left by an earlier push gets the newest files
+          if gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft) | .tag_name' | grep -qxF "$tag"; then
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber ./*
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "SortSense $tag" --generate-notes \
+              --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/CODE_SIGNING.md) · [Privacy](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/PRIVACY.md)" ./*
+          fi

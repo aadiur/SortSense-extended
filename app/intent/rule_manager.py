@@ -34,6 +34,7 @@ class RuleManager:
         self._lock = threading.RLock()
         self._rules: dict[str, OrganizationRule] = {}
         self._loaded_version: tuple[int, int] | None = None
+        self._deleted: dict[str, tuple[int, OrganizationRule]] = {}  # until SortSense closes: (place, rule)
         self.load_rules()
 
     def _file_version(self) -> tuple[int, int] | None:
@@ -138,10 +139,39 @@ class RuleManager:
         with self._lock:
             self._refresh()
             if rule_id in self._rules:
-                del self._rules[rule_id]
+                self._deleted[rule_id] = (list(self._rules).index(rule_id), self._rules.pop(rule_id))
                 self.save_rules()
                 return True
             return False
+
+    def restore_rule(self, rule_id: str) -> OrganizationRule | None:
+        """Bring back a rule deleted since SortSense was opened, in its old place."""
+        with self._lock:
+            self._refresh()
+            place, rule = self._deleted.pop(rule_id, (0, None))
+            if rule is None:
+                return None
+            rules = list(self._rules.items())
+            rules.insert(place, (rule_id, rule))
+            self._rules = dict(rules)
+            self.save_rules()
+            return rule
+
+    def set_order(self, rule_ids: Sequence[str]) -> None:
+        """
+        Rules earlier in *rule_ids* win over later ones. Until this is used rules are equal,
+        and files that two of them claim go to review. Rules left out rank below the others.
+        """
+        with self._lock:
+            self._refresh()
+            if len(set(rule_ids)) != len(rule_ids) or not set(rule_ids) <= set(self._rules):
+                raise ValueError("The list of rules has changed. Please try again.")
+            lowest = OrganizationRule.model_fields["priority"].default + 1  # above rules added later
+            for rule in self._rules.values():
+                rule.priority = lowest - 1
+            for place, rule_id in enumerate(reversed(rule_ids)):
+                self._rules[rule_id].priority = lowest + place
+            self.save_rules()
 
     def clear(self) -> None:
         """Clear all rules."""
