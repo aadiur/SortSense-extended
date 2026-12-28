@@ -25,15 +25,15 @@ const FILES = [
   ['DOC-WA0012.pdf', 'Electricity_Bill_September_2026.pdf', 'Finance'], ['LDUR (1).pptx', 'LDUR.pptx', 'Education'],
   ['7012807890.pdf', 'Train_Ticket_2026-12-31.pdf', 'Travel'], ['scan_003.pdf', 'Lipid_Profile_July_2026.pdf', 'Medical'], ['x7.docx', 'Pepper_Rasam.docx', 'Personal']];
 const SHELF = ['Education', 'Finance', 'Travel', 'Medical', 'Work', 'Personal'], END = 26;
-const CHAPTERS = [['Save', 0, 'New files land in Downloads with names that tell you nothing.'], ['Read', 4, 'SortSense opens the file and finds the words that matter.'], ['Name', 9.2, 'A useless name becomes one you can search for.'],
-  ['File', 13, 'It moves to the right folder, and the rest follow.'], ['Undo', 20, 'Changed your mind? One click puts it back.']];
+const CHAPTERS = [['A file arrives', 0, 'Its name is DOC-WA0012.pdf, which tells you nothing.'], ['SortSense reads it', 4, 'It is an electricity bill for September 2026.'],
+  ['It gets a clear name', 9.2, 'Now you can find it by searching for “electricity”.'], ['It goes to its folder', 13, 'The bill is in Finance, and the other files follow.'], ['You can undo it', 20, 'One click puts it back under its old name.']];
 const stage = $('#stage'), world = $('#world'), film = $('.film'), doc = $('#doc'), marks = $$('#doc mark'), found = $$('#found span'), note = $('#note'), mouse = $('#mouse'), name = $('#name');
 const kind = f => f.split('.').pop().toUpperCase().replace('PPTX', 'PPT').replace('DOCX', 'DOC');
 $('#rows').innerHTML = FILES.map(f => `<li><span class="kind">${kind(f[0])}</span>${f[0]}</li>`).join('');
 $('#shelf').innerHTML = SHELF.map(f => `<div>${FOLDER}<span>${f}</span></div>`).join('');
 $('#fly').innerHTML = FILES.map(f => `<b>${f[1]}</b>`).join('');
 $('#arcs').innerHTML = FILES.map(() => '<path pathLength="1"/>').join('');
-$('#chapters').innerHTML = CHAPTERS.map((c, i) => `<button data-c="${i}">${c[0]}<i></i></button>`).join('');
+$('#chapters').innerHTML = CHAPTERS.map((c, i) => `<button data-c="${i}"><b>${c[0]}</b><span><span>${c[2]}</span></span><i></i></button>`).join('');
 const rows = $$('#rows li'), shelf = $$('#shelf div'), fly = $$('#fly b'), arcs = $$('#arcs path'), bars = $$('#chapters button');
 const MID = [860, 320];
 let tall = false, W = 0, Hh = 0, routes = [];
@@ -91,7 +91,6 @@ function frame(t) {
   note.lastElementChild.style.transform = `scale(${1 - .1 * Math.sin(Math.PI * press)})`;
   const c = CHAPTERS.findLastIndex(c => t >= c[1]);
   bars.forEach((b, i) => { b.className = i === c ? 'at' : ''; b.lastElementChild.style.setProperty('--w', 100 * part(t, CHAPTERS[i][1], CHAPTERS[i + 1]?.[1] ?? END) + '%'); });
-  if ($('#say').textContent !== CHAPTERS[c][2]) $('#say').textContent = CHAPTERS[c][2];
   $('#ring').style.strokeDashoffset = 1 - t / END;
 }
 /* quiet clicks, made here instead of loaded, and only when asked for */
@@ -111,7 +110,7 @@ function tick(ts) {
   frame(now); requestAnimationFrame(tick);
 }
 function run() {
-  const on = wanted && seen && !document.hidden; film.classList.toggle('playing', wanted); $('#play').ariaLabel = wanted ? 'Pause' : 'Play';
+  const on = wanted && seen && !document.hidden; film.classList.toggle('playing', wanted); $('#play').ariaLabel = $('#playsay').textContent = wanted ? 'Pause' : 'Play';
   if (on && !playing) { playing = true; requestAnimationFrame(ts => { last = ts; tick(ts); }); } else if (!on) playing = false;
 }
 $('#play').onclick = () => { wanted = !wanted; run(); };
@@ -132,9 +131,9 @@ const NODES = {
 const EDGES = {fr: ['file', 'read', 'r l', 'b t'], rk: ['read', 'know', 'r l', 'b t'], kp: ['know', 'pick', 'r l', 'b t'], pm: ['pick', 'move', 'r l', 'b.3 t.3'], mh: ['move', 'home', 'r l', 'b t'],
   yr: ['you', 'rules', 'r l', 'b t'], rp: ['rules', 'pick', 'r t', 'b r'], pa: ['pick', 'ask', 'b t', 'b.8 l'], am: ['ask', 'move', 'r b', 'b r'], hl: ['home', 'log', 'b t', 'r l'], lf: ['log', 'file', 'under', 'round']};
 /* the whole story, told again and again: what moves together, and what is said about it */
-const STORY = [[['fr'], 'A file finishes downloading, and SortSense picks it up.'], [['rk', 'yr'], 'It reads what is inside: text, slides, even scans and photos.'], [['kp', 'rp'], 'It works out what the file is. If you wrote a rule for it, the rule decides.'],
-  [['pm'], 'A clear match goes straight on. No click needed.'], [['mh'], 'The file gets a proper name and moves to its folder.'], [['hl'], 'The move is written down in History.'], [['lf'], 'Undo takes any move back, old name and all.'],
-  [['fr', 'rk', 'kp'], 'Then the next file arrives. This one gives no clue.'], [['pa'], 'SortSense does not guess. It leaves the file where it is and asks you.'], [['am', 'mh'], 'You pick the folder, and it is filed.']];
+const STORY = [[['fr'], 'You download a file. SortSense waits until it is complete.'], [['rk', 'yr'], 'It reads the text inside, even in slides, scans and photos.'], [['kp', 'rp'], 'It works out what the file is. If you wrote a rule for it, the rule wins.'],
+  [['pm'], 'It is clear where this one goes, so nobody has to click anything.'], [['mh'], 'The file gets its new name and moves to its folder.'], [['hl'], 'The move is saved in History.'], [['lf'], 'Click Undo there, and the file goes back with its old name.'],
+  [['fr', 'rk', 'kp'], 'Now a file arrives that doesn’t say what it is.'], [['pa'], 'SortSense leaves it where it is and asks you.'], [['am', 'mh'], 'You choose a folder, and it is filed.']];
 const map = $('#map'), lines = $('#lines'), SVG = (t, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) e.setAttribute(k, a[k]); return e; };
 const node = {}, edge = {};
 for (const [id, n] of Object.entries(NODES)) { const d = document.createElement('div'); d.className = 'node ' + (n[6] || ''); d.innerHTML = `${n[6] === 'end' ? FOLDER : ''}<b>${n[0]}</b>${n[1]}`; map.append(d); node[id] = d; }
@@ -218,7 +217,7 @@ if (!calm) {
 }
 
 /* ---- the local AI switch ---- */
-const aiSwitch = $('#aiswitch'), aiSay = on => { aiSwitch.ariaChecked = on; $('.ask').classList.toggle('on', on); $('#aisay').textContent = on ? 'Your model gives a second opinion on unclear files only. Its answer counts when it is at least as sure as SortSense.' : 'Off to begin with. No model to download, nothing to set up.'; };
+const aiSwitch = $('#aiswitch'), aiSay = on => { aiSwitch.ariaChecked = on; $('.ask').classList.toggle('on', on); $('#aisay').textContent = on ? 'Your AI is asked only about unclear files. SortSense uses the answer only if the AI is at least as sure as it is.' : 'This is off until you turn it on in Preferences.'; };
 aiSwitch.onclick = () => aiSay(aiSwitch.ariaChecked !== 'true'); aiSay(false);
 $('#copy').onclick = async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText('sudo apt install ./SortSense.deb'); b.textContent = 'Copied'; } catch { getSelection().selectAllChildren($('.cmd code')); b.textContent = 'Selected'; } setTimeout(() => b.textContent = 'Copy', 1600); };
 window.filmAt = t => { wanted = false; run(); now = t; frame(t); };
