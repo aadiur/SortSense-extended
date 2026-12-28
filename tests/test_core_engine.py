@@ -413,7 +413,7 @@ class TestLiveWatching:
         home.engine.start()
         source = home.drop("DOC-WA0012.txt", bill("September 2026"))
         target = home.sorted / "Finance" / "Electricity_Bill_September_2026.txt"
-        assert wait_for(target.exists) and not source.exists()
+        assert wait_for(lambda: target.exists() and not source.exists())  # the name is claimed just before the move
         assert wait_for(lambda: home.results)
 
         ok, message = home.engine.undo(home.results[0].operation_id)
