@@ -2,6 +2,8 @@
 
 > An offline, privacy-first desktop application that automatically reads, renames, and organises incoming downloads — zero cloud, zero uploads, no AI model required. A local **Gemma 4** model can be switched on as an optional extra.
 
+**[See how it works and download it for Windows or Ubuntu](https://aadiur.github.io/SortSense-extended/)**
+
 ## Team
 
 **Team Name:** Brute Force
