@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>SortSense</title>
-<meta name="description" content="SortSense reads each new download, gives it a proper name and puts it in the right folder. It works offline on Windows and Ubuntu.">
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><title>SortSense</title>
+<meta name="description" content="SortSense reads each new download, gives it a name you can search for and moves it to the right folder. It works offline on Windows and Ubuntu.">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1b1c1e">
-<link rel="icon" href="img/icon.png"><link rel="preload" href="fonts/hepta-slab.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"></head><body>
+<link rel="icon" href="img/icon.png"><link rel="preload" href="fonts/hepta-slab.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css"><script>try{document.documentElement.dataset.theme=localStorage.sortsenseLook||"dark"}catch{}</script></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <linearGradient id="fg" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#0a8a66"/><stop offset="1" stop-color="#19bf87"/></linearGradient>
 <linearGradient id="pg" x1="0" y1="0" x2=".5" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dfe6ec"/></linearGradient>
@@ -12,13 +12,12 @@
 <g clip-path="url(#mouth)"><g class="pp"><path d="M736 645L958 557 1075 603Q1165 735 1180 900V1010L890 1090Q890 830 736 645Z" fill="url(#pg)"/><path d="M958 557L1075 603 1010 627Q995 627 990 610 978 580 958 557Z" fill="#c3ccd5"/><path d="M865 745L1058 668M884 783L1076 706M900 821L1092 744M913 860L1106 783M925 899L1041 853" stroke="#c3ccd5" stroke-width="13" stroke-linecap="round"/></g></g>
 <g><path d="M700 1467L775 1110Q785 1075 820 1062L1045 982Q1068 975 1080 950 1095 910 1125 895L1370 797Q1400 795 1400 825L1315 1190Q1305 1215 1285 1222L715 1467Q706 1470 700 1467Z" fill="url(#fg)"/><path d="M784 1112Q792 1084 824 1072L1048 992Q1078 980 1090 952 1103 918 1130 905L1370 808Q1388 806 1389 824" fill="none" stroke="#6fe6bb" stroke-width="16" stroke-linecap="round"/></g></symbol></svg>
 <header><a class="brand" href="#top"><svg aria-hidden="true"><use href="#folder"/></svg>SortSense</a>
-<nav aria-label="Page"><a href="#try">Try it</a><a href="#flow">How it works</a><a href="#app">The app</a><a href="#questions">Questions</a></nav>
-<a class="mini" href="#download">Download</a></header>
+<nav aria-label="Page"><a href="#flow">How it works</a><a href="#say-it">Rules</a><a href="#private">Privacy</a><a href="#questions">Questions</a></nav>
+<button id="look" aria-label="Switch between dark and light"><svg viewBox="0 0 24 24" aria-hidden="true"><mask id="bite"><path fill="#fff" d="M0 0h24v24H0z"/><circle cx="17" cy="8" r="6.6" fill="#000"/></mask><circle class="moon" cx="12" cy="12" r="8" fill="currentColor" mask="url(#bite)"/><g class="sun"><circle cx="12" cy="12" r="4.4" fill="currentColor"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g></svg></button><a class="mini" href="#download">Download</a></header>
 <main id="top">
-<section class="hero"><h1>Your downloads, named and filed for you</h1>
-<div><p>Save files the way you always do. SortSense reads each one, gives it a proper name and puts it in the right folder, all on your own computer.</p>
-<div class="acts"><a class="slide" id="get" href="https://github.com/aadiur/SortSense-extended/releases/latest/download/SortSense-Setup.exe"><i><svg viewBox="0 0 24 24"><path d="M12 4v12M6 11l6 6 6-6M5 21h14"/></svg></i><b>Download for Windows</b></a>
-<a class="under" id="other" href="https://github.com/aadiur/SortSense-extended/releases/latest/download/SortSense.deb">or get it for Ubuntu</a></div></div></section>
+<section class="hero"><h1>Downloads that file themselves</h1>
+<div><p>SortSense opens each new file, works out what it is, gives it a name you can search for and moves it to the right folder. You just keep downloading.</p>
+<div class="gets"><a class="get" data-os="win" href="https://github.com/aadiur/SortSense-extended/releases/latest/download/SortSense-Setup.exe"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.4l7.6-1v7.2H3zM11.6 4.2L21 3v8.6h-9.4zM3 12.6h7.6v7.2L3 18.7zM11.6 12.6H21V21l-9.4-1.3z"/></svg><svg class="dn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></i><span><small>Download for</small><b>Windows</b></span></a><a class="get" data-os="ubuntu" href="https://github.com/aadiur/SortSense-extended/releases/latest/download/SortSense.deb"><i><svg viewBox="0 0 24 24" aria-hidden="true"><mask id="gaps"><path fill="#fff" d="M0 0h24v24H0z"/><circle class="gap" cx="3.7" cy="12.0" r="3.9"/><circle class="gap" cx="16.2" cy="19.2" r="3.9"/><circle class="gap" cx="16.2" cy="4.8" r="3.9"/></mask><circle class="hoop" cx="12" cy="12" r="6" mask="url(#gaps)"/><circle cx="3.7" cy="12.0" r="2.5"/><circle cx="16.2" cy="19.2" r="2.5"/><circle cx="16.2" cy="4.8" r="2.5"/></svg><svg class="dn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></i><span><small>Download for</small><b>Ubuntu</b></span></a></div><p class="fine">Free. Works offline. Every move can be undone.</p></div></section>
 
 <section class="film" aria-label="A short film of SortSense at work"><div id="stage"><div id="world">
 <div id="desk"></div>
@@ -33,32 +32,25 @@
 <div class="deck"><button id="play" aria-label="Pause"><svg class="ring" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26"/><circle id="ring" cx="28" cy="28" r="26" pathLength="1"/></svg><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path class="pl" d="M8 5l11 7-11 7z"/><path class="pa" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
 <div id="chapters"></div><p id="say"></p></div></section>
 
-<section id="try"><div class="head"><h2>Pick a messy file</h2><p>These are real results from the app, on made-up files.</p></div>
-<div class="bench"><div id="files" role="radiogroup" aria-label="Messy files"></div>
-<div class="see"><div id="page" aria-live="polite"></div><svg class="to" viewBox="0 0 60 24" aria-hidden="true"><path d="M2 12h52M46 4l9 8-9 8"/></svg>
-<div id="result" aria-live="polite"></div></div></div></section>
+<section id="flow"><div class="head"><h2>What happens to a file</h2><p>From the moment it lands in Downloads.</p></div>
+<div class="board"><p id="route"></p><div id="map"><svg id="lines" aria-hidden="true"></svg></div></div></section>
 
-<section id="flow"><div class="head"><h2>How SortSense works</h2><p>Follow a file along each route.</p></div>
-<div class="board"><div id="routes" role="group" aria-label="Routes"><i class="glide"></i></div>
-<div id="map"><svg id="lines" aria-hidden="true"></svg></div><p id="route"></p></div></section>
+<section id="say-it"><div><h2>Want it your way? Just say so.</h2><p>SortSense works from the first minute without any setup. When you do want something in a certain place, write it as a sentence. Your rules always come first.</p></div>
+<ul><li><q>Put electricity bills in Bills by year</q><span>Bills <em>›</em> 2026</span></li><li><q>Move all invoices into Finance</q><span>Finance</span></li><li><q>Put COA files in Education</q><span>Education</span></li></ul></section>
 
-<section id="app"><div class="head"><h2>You stay in charge</h2></div>
-<div class="tour"><div id="tabs"></div><figure><img id="shot" src="img/history.webp" width="1520" height="970" alt="The History page of SortSense"></figure></div></section>
+<section id="private"><h2>Your files stay with you</h2>
+<ul><li><b>Nothing is uploaded</b>Your files are read, named and moved on your own computer.</li><li><b>No account, no AI service</b>There is nothing to sign up for and nothing to pay for.</li><li><b>It goes online for one thing</b>It asks GitHub for a newer version, so it can keep itself up to date.</li></ul></section>
 
-<section id="private"><h2>Your files never leave your computer</h2>
-<ul><li><b>No account</b>Install it and it starts working.</li><li><b>No uploads</b>Reading, naming and sorting all happen offline.</li><li><b>One question online</b>It asks GitHub whether there is a new version, and updates itself.</li></ul></section>
-
-<section id="download"><div class="head"><h2>Get SortSense</h2><p>Free and open source.</p></div>
-<div class="gets"><a class="tile" href="https://github.com/aadiur/SortSense-extended/releases/latest/download/SortSense-Setup.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.4l7.6-1v7.2H3zM11.6 4.2L21 3v8.6h-9.4zM3 12.6h7.6v7.2L3 18.7zM11.6 12.6H21V21l-9.4-1.3z"/></svg><span><b>Windows</b>Windows 10 or 11, 64-bit. 44 MB</span><i><svg viewBox="0 0 24 24"><path d="M12 4v13M6 11l6 6 6-6"/></svg></i></a>
-<a class="tile" href="https://github.com/aadiur/SortSense-extended/releases/latest/download/SortSense.deb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v13H4zM2 20h20v-1.6H2z"/><path class="cut" d="M7.5 8l3 2.5-3 2.5M12 13.4h4.5"/></svg><span><b>Ubuntu</b>Ubuntu 22.04 or newer, 64-bit. 158 MB</span><i><svg viewBox="0 0 24 24"><path d="M12 4v13M6 11l6 6 6-6"/></svg></i></a></div>
-<div class="help"><p><b>On Windows</b>If Windows says it does not recognise the app, choose More info, then Run anyway. SortSense is new and does not have a paid signature yet.</p>
-<div><b>On Ubuntu</b>Open the file, or install it from the folder it is in:<div class="cmd"><code>sudo apt install ./SortSense.deb</code><button id="copy">Copy</button></div></div></div></section>
+<section id="download"><div class="top"><div><h2>Clear out Downloads today</h2><p>Install it, and the next file you save is sorted. The ones already there can be sorted with one click.</p></div><div class="gets"><a class="get" data-os="win" href="https://github.com/aadiur/SortSense-extended/releases/latest/download/SortSense-Setup.exe"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.4l7.6-1v7.2H3zM11.6 4.2L21 3v8.6h-9.4zM3 12.6h7.6v7.2L3 18.7zM11.6 12.6H21V21l-9.4-1.3z"/></svg><svg class="dn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></i><span><small>Download for</small><b>Windows</b></span></a><a class="get" data-os="ubuntu" href="https://github.com/aadiur/SortSense-extended/releases/latest/download/SortSense.deb"><i><svg viewBox="0 0 24 24" aria-hidden="true"><mask id="gaps2"><path fill="#fff" d="M0 0h24v24H0z"/><circle class="gap" cx="3.7" cy="12.0" r="3.9"/><circle class="gap" cx="16.2" cy="19.2" r="3.9"/><circle class="gap" cx="16.2" cy="4.8" r="3.9"/></mask><circle class="hoop" cx="12" cy="12" r="6" mask="url(#gaps2)"/><circle cx="3.7" cy="12.0" r="2.5"/><circle cx="16.2" cy="19.2" r="2.5"/><circle cx="16.2" cy="4.8" r="2.5"/></svg><svg class="dn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></i><span><small>Download for</small><b>Ubuntu</b></span></a></div></div>
+<div class="help"><p><b>Installing on Windows</b>For Windows 10 or 11, 64-bit. 44 MB. If Windows says it does not recognise the app, choose More info, then Run anyway. SortSense is new and does not have a paid signature yet.</p>
+<div><b>Installing on Ubuntu</b>For Ubuntu 22.04 or newer, 64-bit. 158 MB. Open the file, or run this in the folder it is in:<div class="cmd"><code>sudo apt install ./SortSense.deb</code><button id="copy">Copy</button></div></div></div></section>
 
 <section id="questions"><h2>Questions</h2><div>
-<details open><summary>Which files can it read?</summary><p>PDF, Word, PowerPoint, Excel, text files, scanned pages and photos of documents. Videos, music, installers and archives are sorted by their kind.</p></details>
-<details><summary>What if it puts a file in the wrong folder?</summary><p>It happens: some files fit two folders. Open History and press Undo, and the file goes back where it was under its old name. If the same kind keeps going wrong, add a rule.</p></details>
-<details><summary>Does it make its own folders?</summary><p>It uses folders you already have first. When none fits, it makes one of a few broad ones, such as Education, Finance or Travel.</p></details>
-<details><summary>Can it overwrite my files?</summary><p>No. If a file with that name is already there, the new one gets a number. SortSense never deletes a document.</p></details>
-<details><summary>Does it need AI or the internet?</summary><p>No. It works offline with a built-in table of words and document types.</p></details></div></section></main>
+<details open><summary>What if it gets one wrong?</summary><p>It will sometimes, because some files fit two folders. Press Undo and the file goes back where it was, under its old name. If it keeps happening with one kind of file, add a rule.</p></details>
+<details><summary>Which files can it read?</summary><p>PDF, Word, PowerPoint, Excel and text files, plus scanned pages and photos of documents. Videos, music, installers and archives are sorted by their kind.</p></details>
+<details><summary>Will it fill my computer with new folders?</summary><p>No. It uses the folders you already have. When none of them fits, it makes a broad one, such as Education, Finance or Travel.</p></details>
+<details><summary>Does it rename everything?</summary><p>Only names that say nothing, such as DOC-WA0012 or scan_003. A file with a good name keeps it.</p></details>
+<details><summary>Can it overwrite or delete a file?</summary><p>No. If a file with that name is already there, the new one gets a number. SortSense never deletes your files.</p></details>
+<details><summary>What if it cannot tell what a file is?</summary><p>It leaves the file where it is and shows it in Review, where you pick the folder.</p></details></div></section></main>
 <footer><a class="brand" href="#top"><svg aria-hidden="true"><use href="#folder"/></svg>SortSense</a><nav aria-label="Links"><a href="https://github.com/aadiur/SortSense-extended">Source code</a><a href="https://github.com/aadiur/SortSense-extended/releases">All versions</a><a href="https://github.com/aadiur/SortSense-extended/blob/offline-core-engine/PRIVACY.md">Privacy</a><a href="https://github.com/aadiur/SortSense-extended/issues">Report a problem</a></nav></footer>
 <script src="site.js"></script></body></html>

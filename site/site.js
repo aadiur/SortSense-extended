@@ -4,18 +4,29 @@ const FOLDER = '<svg aria-hidden="true"><use href="#folder"/></svg>', calm = mat
 const clamp = x => Math.min(1, Math.max(0, x)), part = (t, a, b) => clamp((t - a) / (b - a)), ease = x => x * x * (3 - 2 * x), go = (t, a, b) => ease(part(t, a, b)), mix = (a, b, k) => a + (b - a) * k;
 
 /* The visitor's own system first */
-if (/Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) {
-  const a = $('#get'), b = $('#other'); [a.href, b.href] = [b.href, a.href];
-  a.querySelector('b').textContent = 'Download for Ubuntu'; b.textContent = 'or get it for Windows';
-}
+const os = /Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 'ubuntu' : 'win';
+$$('.get').forEach(a => {
+  a.classList.toggle('mine', a.dataset.os === os);
+  a.addEventListener('click', () => { const t = a.querySelector('small'); a.classList.add('off'); t.textContent = 'Starting download'; setTimeout(() => { a.classList.remove('off'); t.textContent = 'Download for'; }, 3500); });
+});
+
+/* ---- light and dark: the new look spreads from the button, as in the app ---- */
+const html = document.documentElement;
+$('#look').onclick = e => {
+  const next = html.dataset.theme === 'light' ? 'dark' : 'light', x = e.clientX || innerWidth - 60, y = e.clientY || 34, place = `at ${x}px ${y}px`;
+  const set = () => { html.dataset.theme = next; try { localStorage.sortsenseLook = next; } catch {} };
+  if (!document.startViewTransition || calm) return set();
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.startViewTransition(set).ready.then(() => html.animate({clipPath: [`circle(0 ${place})`, `circle(${radius}px ${place})`]}, {duration: 520, easing: 'cubic-bezier(.76,0,.24,1)', pseudoElement: '::view-transition-new(root)'}), () => {});
+};
 
 /* ---- the film: every frame is worked out from the time, so it can be paused and moved through ---- */
 const FILES = [
   ['DOC-WA0012.pdf', 'Electricity_Bill_September_2026.pdf', 'Finance'], ['LDUR (1).pptx', 'LDUR.pptx', 'Education'],
   ['7012807890.pdf', 'Train_Ticket_2026-12-31.pdf', 'Travel'], ['scan_003.pdf', 'Lipid_Profile_July_2026.pdf', 'Medical'], ['x7.docx', 'Pepper_Rasam.docx', 'Personal']];
 const SHELF = ['Education', 'Finance', 'Travel', 'Medical', 'Work', 'Personal'], END = 26;
-const CHAPTERS = [['Save', 0, 'Files arrive with names that say nothing.'], ['Read', 4, 'SortSense opens the new file and reads what is in it.'], ['Name', 9.2, 'It gets a name you can search for.'],
-  ['File', 13, 'It goes into the right folder. The others follow.'], ['Undo', 20, 'Not where you want it? One click puts it back.']];
+const CHAPTERS = [['Save', 0, 'New files land in Downloads with names that tell you nothing.'], ['Read', 4, 'SortSense opens the file and finds the words that matter.'], ['Name', 9.2, 'A useless name becomes one you can search for.'],
+  ['File', 13, 'It moves to the right folder, and the rest follow.'], ['Undo', 20, 'Changed your mind? One click puts it back.']];
 const stage = $('#stage'), world = $('#world'), film = $('.film'), doc = $('#doc'), marks = $$('#doc mark'), found = $$('#found span'), note = $('#note'), mouse = $('#mouse'), name = $('#name');
 const kind = f => f.split('.').pop().toUpperCase().replace('PPTX', 'PPT').replace('DOCX', 'DOC');
 $('#rows').innerHTML = FILES.map(f => `<li><span class="kind">${kind(f[0])}</span>${f[0]}</li>`).join('');
@@ -110,26 +121,6 @@ const watchStage = new IntersectionObserver(([e]) => { seen = e.isIntersecting; 
 document.addEventListener('visibilitychange', run);
 new ResizeObserver(measure).observe(stage);
 
-/* ---- pick a messy file: texts and results as the app gave them ---- */
-const TRY = [
-  ['LDUR (1).pptx', ['LDUR and STUR', 'LDUR X9, [X22, #64]', 'Load register from memory address', 'Base register plus offset'], /LDUR|STUR|Load register|memory address|offset/g, 'LDUR.pptx', 'Education', 'It knows six computer architecture terms in here, from “ldur” to “memory address”.'],
-  ['7012807890.pdf', ['IRCTC', 'Electronic Reservation Slip', 'PNR 7012807890', 'Date of journey 31-12-2026', 'Passenger Meena V'], /Electronic Reservation Slip|PNR|Date of journey|Passenger/g, 'Train_Ticket_2026-12-31.pdf', 'Travel', 'A reservation slip with a PNR, a passenger and a date of journey is a train ticket.'],
-  ['a8f31c92.pdf', ['ACME Labs Pvt Ltd', 'TAX INVOICE', 'Invoice No: INV-9842', 'Bill to: Kite Studio', 'Invoice date 12 March 2026'], /TAX INVOICE|Invoice No|Bill to|Invoice date/g, 'ACME_Labs_Tax_Invoice_INV-9842_March_2026.pdf', 'Finance', 'The sender, number and date for the name all come from the invoice itself.'],
-  ['scan_003.pdf', ['City Diagnostics', 'Lipid Profile', 'Patient Name: Meena V', 'Total cholesterol 212 mg/dL', 'Sample collected 2 July 2026'], /Lipid Profile|Patient Name|Sample collected/g, 'Lipid_Profile_July_2026.pdf', 'Medical', 'A lipid profile with a patient and a sample date is a medical report.'],
-  ['fwd2.docx', ['Goa beach trip', 'Rent scooters', 'Baga on day one', 'Fort Aguada at sunset', 'Seafood shack'], /Goa|beach|trip|Fort/g, 'Goa_Beach_Trip.docx', 'Travel', 'No form, no ticket number. The words together are about a trip.'],
-  ['hd.docx', ['कबीर के दोहे', 'कक्षा 10 हिंदी', 'निम्नलिखित प्रश्नों के उत्तर दीजिए'], /कक्षा|प्रश्नों|उत्तर/g, 'कबीर_के_दोहे.docx', 'Education', 'Words for “class”, “questions” and “answer” make it school work, in Hindi too.']];
-const files = $('#files');
-files.innerHTML = TRY.map((f, i) => `<button role="radio" data-i="${i}"><span class="kind">${kind(f[0])}</span>${f[0]}</button>`).join('');
-function pick(i, focus) {
-  const [old, lines, words, fresh, folder, why] = TRY[i];
-  [...files.children].forEach((b, n) => { b.ariaChecked = n === i; b.tabIndex = n === i ? 0 : -1; if (focus && n === i) b.focus(); });
-  $('#page').innerHTML = lines.map(l => `<p>${l.replace(words, '<mark>$&</mark>')}</p>`).join('');
-  $('#result').innerHTML = `${FOLDER}<div>Goes to <b>${folder}</b></div><h3>${fresh.replace(/_/g, '_<wbr>')}</h3><div class="was">was ${old}</div><p class="why">${why}</p>`;
-}
-files.onclick = e => { const b = e.target.closest('button'); if (b) pick(+b.dataset.i); };
-files.onkeydown = e => { const d = {ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1}[e.key]; if (d) { e.preventDefault(); pick((+document.activeElement.dataset.i + d + TRY.length) % TRY.length, true); } };
-pick(0);
-
 /* ---- the workflow ---- */
 /* id: [title, text, desktop column/row, phone column/row, class] */
 const NODES = {
@@ -140,17 +131,16 @@ const NODES = {
 /* from, to, desktop sides, phone sides ('b.8' = bottom, 80% along) */
 const EDGES = {fr: ['file', 'read', 'r l', 'b t'], rk: ['read', 'know', 'r l', 'b t'], kp: ['know', 'pick', 'r l', 'b t'], pm: ['pick', 'move', 'r l', 'b.3 t.3'], mh: ['move', 'home', 'r l', 'b t'],
   yr: ['you', 'rules', 'r l', 'b t'], rp: ['rules', 'pick', 'r t', 'b r'], pa: ['pick', 'ask', 'b t', 'b.8 l'], am: ['ask', 'move', 'r b', 'b r'], hl: ['home', 'log', 'b t', 'r l'], lf: ['log', 'file', 'under', 'round']};
-const ROUTES = [['A new file', ['fr', 'rk', 'kp', 'pm', 'mh'], 'SortSense waits until the download has finished, reads it, works out what it is, and moves it under a proper name. No click needed.'],
-  ['A rule of yours', ['yr', 'rp', 'pm', 'mh'], 'Say what you want in your own words. Your rules are checked before anything else, and you can preview them on your files first.'],
-  ['No clue', ['fr', 'rk', 'kp', 'pa', 'am', 'mh'], 'When nothing in a file says where it belongs, it stays where it is and waits in Review until you pick a folder.'],
-  ['Undo', ['mh', 'hl', 'lf'], 'Every move is written down. Undo puts the file back where it was, under its old name, and SortSense then leaves it alone.']];
+/* the whole story, told again and again: what moves together, and what is said about it */
+const STORY = [[['fr'], 'A file finishes downloading, and SortSense picks it up.'], [['rk', 'yr'], 'It reads what is inside: text, slides, even scans and photos.'], [['kp', 'rp'], 'It works out what the file is. If you wrote a rule for it, the rule decides.'],
+  [['pm'], 'A clear match goes straight on. No click needed.'], [['mh'], 'The file gets a proper name and moves to its folder.'], [['hl'], 'The move is written down in History.'], [['lf'], 'Undo takes any move back, old name and all.'],
+  [['fr', 'rk', 'kp'], 'Then the next file arrives. This one gives no clue.'], [['pa'], 'SortSense does not guess. It leaves the file where it is and asks you.'], [['am', 'mh'], 'You pick the folder, and it is filed.']];
 const map = $('#map'), lines = $('#lines'), SVG = (t, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) e.setAttribute(k, a[k]); return e; };
 const node = {}, edge = {};
 for (const [id, n] of Object.entries(NODES)) { const d = document.createElement('div'); d.className = 'node ' + (n[6] || ''); d.innerHTML = `${n[6] === 'end' ? FOLDER : ''}<b>${n[0]}</b>${n[1]}`; map.append(d); node[id] = d; }
-for (const id in EDGES) { const g = SVG('g', {}), l = SVG('path', {class: 'l'}), tip = SVG('polygon', {points: '0,-5.5 10,0 0,5.5'}); g.append(l, tip); lines.append(g); edge[id] = {l, tip}; }
+for (const id in EDGES) { const g = SVG('g', {}), l = SVG('path', {class: 'l'}), tip = SVG('polygon', {points: '0,-5.5 10,0 0,5.5'}); g.append(l, tip); lines.append(g); edge[id] = {l, tip, g}; }
 const label = SVG('text', {'text-anchor': 'middle'}); label.textContent = 'Undo puts it back'; lines.append(label);
-const packet = SVG('g', {}); packet.append(SVG('path', {class: 'pk', d: 'M-9-12H4L10-6V12H-9Z'}), SVG('path', {class: 'pk2', d: 'M-5-3H6M-5 2H6M-5 7H2'})); lines.append(packet);
-let route = 0;
+const packets = ['pk', 'pk slip'].map(c => { const g = SVG('g', {class: c}); g.append(SVG('path', {d: c === 'pk' ? 'M-9-12H4L10-6V12H-9Z' : 'M-14-10H14V8H-4L-9 13V8H-14Z'}), SVG('path', {d: c === 'pk' ? 'M-5-3H6M-5 2H6M-5 7H2' : 'M-9-4H9M-9 2H4'})); g.style.opacity = 0; lines.append(g); return g; });
 function rounded(pts) {
   let d = `M${pts[0]}`;
   for (let i = 1; i < pts.length - 1; i++) { const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]], cut = (p, q) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, r = Math.min(14, L / 2) / L; return [p[0] + (q[0] - p[0]) * r, p[1] + (q[1] - p[1]) * r]; }; d += `L${cut(b, a)}Q${b} ${cut(b, c)}`; }
@@ -174,45 +164,31 @@ function layout() {
     const [p, q] = pts.slice(-2), turn = Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
     edge[id].l.setAttribute('d', rounded(pts)); edge[id].tip.setAttribute('transform', `translate(${q}) rotate(${turn})`); edge[id].len = edge[id].l.getTotalLength();
   }
-  slide();
 }
-const routesBox = $('#routes'); routesBox.insertAdjacentHTML('beforeend', ROUTES.map((r, i) => `<button data-r="${i}">${r[0]}</button>`).join(''));
-const slide = () => { const b = routesBox.children[route + 1]; Object.assign(routesBox.firstElementChild.style, {transform: `translate(${b.offsetLeft}px,${b.offsetTop}px)`, width: b.offsetWidth + 'px', height: b.offsetHeight + 'px'}); };
-let step = 0, into = 0, rest = 0;
-function choose(i) {
-  route = i; step = into = rest = 0; slide(); const on = ROUTES[i][1], used = new Set(on.flatMap(e => EDGES[e].slice(0, 2)));
-  [...routesBox.querySelectorAll('button')].forEach((b, n) => b.ariaPressed = n === i);
-  for (const id in edge) { const yes = on.includes(id); edge[id].l.classList.toggle('on', yes); edge[id].tip.classList.toggle('tip', yes); if (yes) edge[id].l.parentNode.append(edge[id].tip); }
-  for (const id in node) { node[id].classList.toggle('off', !used.has(id)); node[id].classList.remove('now'); }
-  $('#route').textContent = ROUTES[i][2]; node[EDGES[on[0]][0]].classList.add('now'); lines.append(packet); placePacket();
+/* steps with 'yr' or 'rp' move two things side by side; the others are walked one line after another */
+let step = 0, leg = 0, into = 0, rest = 0;
+const pair = () => STORY[step][0].some(e => e === 'yr' || e === 'rp'), moving = () => pair() ? STORY[step][0] : [STORY[step][0][leg]];
+function mark(ids) { for (const id in node) node[id].classList.toggle('now', ids.includes(id)); }
+function show() { $('#route').textContent = STORY[step][1]; light(); }
+function light() { const on = moving(); for (const id in edge) edge[id].g.classList.toggle('on', on.includes(id)); mark(on.map(e => EDGES[e][0])); place(); }
+function place() {
+  const on = moving();
+  packets.forEach((g, i) => { const e = on[i] && edge[on[i]]; g.style.opacity = e && !(rest > 0 && into === 0) ? 1 : 0; if (e) { const q = e.l.getPointAtLength(e.len * ease(clamp(into))); g.setAttribute('transform', `translate(${q.x},${q.y})`); } });
 }
-function placePacket() { const e = edge[ROUTES[route][1][step]], q = e.l.getPointAtLength(e.len * ease(clamp(into))); packet.setAttribute('transform', `translate(${q.x},${q.y})`); packet.style.opacity = rest > 0 ? 0 : 1; }
-routesBox.onclick = e => { const b = e.target.closest('button'); if (b) choose(+b.dataset.r); };
 let mapOn = false, before = 0;
 function travel(ts) {
   if (!mapOn) return;
   const dt = Math.min(.1, (ts - before) / 1000); before = ts;
-  if (rest > 0) rest -= dt;
+  if (rest > 0) { rest -= dt; if (rest <= 0 && into >= 1) { into = 0; step = (step + 1) % STORY.length; leg = 0; show(); } }
   else {
-    const e = edge[ROUTES[route][1][step]]; into += dt / Math.min(2.2, Math.max(.6, e.len / 300));
-    if (into >= 1) {
-      const on = ROUTES[route][1], to = EDGES[on[step]][1]; for (const id in node) node[id].classList.toggle('now', id === to);
-      into = 0; step++; rest = .45; if (step === on.length) { step = 0; rest = 1.5; }
-    }
+    into += dt / Math.min(2.4, Math.max(1, Math.max(...moving().map(e => edge[e].len)) / 260));
+    if (into >= 1) { mark(moving().map(e => EDGES[e][1])); if (!pair() && leg < STORY[step][0].length - 1) { leg++; into = 0; light(); } else { into = 1; rest = 1.5; } }
   }
-  placePacket(); requestAnimationFrame(travel);
+  place(); requestAnimationFrame(travel);
 }
-layout(); choose(0); new ResizeObserver(layout).observe(map); document.fonts?.ready.then(layout);
+layout(); if (calm) $('#route').textContent = 'Your rules decide first. A clear match is named and moved without a click, a file with no clue waits for you, and any move can be undone.'; else show(); new ResizeObserver(layout).observe(map); document.fonts?.ready.then(layout);
 if (!calm) { const watchMap = new IntersectionObserver(([e]) => { const was = mapOn; mapOn = e.isIntersecting; if (mapOn && !was) requestAnimationFrame(ts => { before = ts; travel(ts); }); }); watchMap.observe(map); }
 
-/* ---- the app ---- */
-const TABS = [['History', 'Every move is listed, with its old and new name. One click takes it back.'], ['Rules', 'Write what you want the way you would say it. Drag rules to change which one wins.'], ['Review', 'The few files without a clue wait here. Pick a folder and they are filed.'], ['Dashboard', 'See how much was filed this week, and where it went.']];
-$('#tabs').innerHTML = TABS.map((t, i) => `<button aria-pressed="${!i}" data-t="${i}"><b>${t[0]}</b><span><span><em>${t[1]}</em></span></span></button>`).join('');
-$('#tabs').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return; $$('#tabs button').forEach(x => x.ariaPressed = x === b);
-  const n = TABS[b.dataset.t][0], shot = $('#shot'); shot.src = `img/${n.toLowerCase()}.webp`; shot.alt = `The ${n} page of SortSense`;
-  if (!calm) shot.animate([{opacity: .3, transform: 'translateX(18px)'}, {opacity: 1, transform: 'none'}], {duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)'});
-};
 $('#copy').onclick = async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText('sudo apt install ./SortSense.deb'); b.textContent = 'Copied'; } catch { getSelection().selectAllChildren($('.cmd code')); b.textContent = 'Selected'; } setTimeout(() => b.textContent = 'Copy', 1600); };
 window.filmAt = t => { wanted = false; run(); now = t; frame(t); };
 }
